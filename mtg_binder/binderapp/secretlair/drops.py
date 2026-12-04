@@ -87,7 +87,8 @@ ALT = 20 * 3600        # ab diesem Alter wird neu abgeglichen
 # hatte kein Drop ein Cardmarket-Produkt, weil der Katalog erst beim nächsten Abgleich geladen worden wäre).
 # 2: MTG Wiki, Bonuskarten (0.34.0); 3: Cardmarket-Produkte (0.35.0)
 # 7: Basic Lands der übrigen Deckkarten gegen alle Drucke (0.41.0)
-FASSUNG = 7
+# 8: Superdrop-Seiten im neuen Wiki-Format (Namen ohne Kursivschrift, Tag als Vorlage; 0.60.0)
+FASSUNG = 8
 TAKT = 3600
 ZEIT = 120             # Sekunden für den Download
 NAME_MAX = 80

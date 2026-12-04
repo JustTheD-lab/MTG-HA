@@ -80,7 +80,8 @@ Große Mengen scannst du in einem Rutsch. Dazu hängst du dein Handy über einen
 wirfst die Karten nacheinander ein. Die App merkt selbst, wann eine Karte still liegt, macht das Foto und zeigt dir
 meist schon nach ein bis zwei Sekunden den Namen. Vorher kannst du festlegen, dass alle Karten Foil sind oder aus
 bestimmten Sets stammen. So findet die App zuverlässiger den richtigen Druck. Sicher erkannte Karten landen im
-Scan-Eingang, alle anderen warten in der Prüfansicht auf dich.
+Scan-Eingang, alle anderen warten in der Prüfansicht auf dich. Während du scannst, siehst du den Preis der letzten
+Karte und was der ganze Durchgang wert ist; dasselbe zeigt dir auch das Statistikfenster der PC-Erkennung.
 
 ### Sortierregeln
 

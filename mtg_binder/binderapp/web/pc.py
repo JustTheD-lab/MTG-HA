@@ -283,6 +283,16 @@ def erstellen(daten: Path, fotos: Path, bilder: Path, katalog: Path | None, spei
                 return erkennung.scan_zeiten(con, NUTZER)
         return JSONResponse({"zeiten": await run_in_threadpool(lesen)})
 
+    async def scan_werte(request):
+        """Wert je Scan-Durchgang für das Statistikfenster der exe (Wunsch des Nutzers, 05.12.2026)."""
+        from binderapp.preise import werte
+
+        def lesen():
+            with closing(verbinden(datenbank, nur_lesen=True)) as con:
+                con.execute("BEGIN")
+                return werte.scan_werte_stand(con, NUTZER)
+        return JSONResponse(await run_in_threadpool(lesen))
+
     async def anmelden(request):
         kennung = _kennung(await _json(request))
 
@@ -673,6 +683,7 @@ def erstellen(daten: Path, fotos: Path, bilder: Path, katalog: Path | None, spei
         Route("/pc/katalog/neu", geschuetzt(katalog_neu)),
         Route("/pc/warten", geschuetzt(warten)),
         Route("/pc/scan/zeiten", geschuetzt(scan_zeiten)),
+        Route("/pc/scan/werte", geschuetzt(scan_werte)),
         Route("/pc/scan/fotos", geschuetzt(scan_liste)),
         Route("/pc/scan/foto/{id:int}", geschuetzt(scan_foto, braucht_speicher="fotos")),
         Route("/pc/scan/holen", geschuetzt(scan_holen, braucht_speicher="fotos"), methods=["POST"]),

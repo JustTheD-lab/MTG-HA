@@ -29,6 +29,7 @@ from starlette.routing import Route
 from binderapp.db import erkennung
 from binderapp.db.datenbank import aendern, einfuegen
 from binderapp.katalog import setfamilie
+from binderapp.preise import werte
 from binderapp.scan.ausloeser import GROESSTE_SEITE, Ausloeser
 from binderapp.sortieren import einsortieren
 from binderapp.web import hochladen, regeln
@@ -148,14 +149,18 @@ def routen(h: Helfer) -> list[Route]:
     def uebersicht(request):
         version_pruefen()
         with closing(h.db()) as con:
+            con.execute("BEGIN")
             zeilen = con.execute(SQL_DURCHGAENGE, (h.nutzer,)).fetchall()
+            wert = werte.scan_werte(con, h.nutzer)
+            preisart = werte.gewaehlt(con, h.nutzer)
         durchgaenge = [{**dict(z), **{k: z[k] or 0 for k in ("neu", "in_verarbeitung", "erkannt", "fehler",
-                                                              "verworfen")}} for z in zeilen]
+                                                              "verworfen")},
+                        "wert": wert.get(z["id"])} for z in zeilen]
         offen = next((d["id"] for d in durchgaenge if d["beendet"] is None), None)
         return JSONResponse({"durchgaenge": durchgaenge, "offen": offen,
                              "gesamt": {"fotos": sum(d["fotos"] - d["verworfen"] for d in durchgaenge),
                                         "wartend": sum(d["neu"] for d in durchgaenge)},
-                             "speicher": h.fotos_ok(),
+                             "speicher": h.fotos_ok(), "preisart": preisart,
                              # ab Version 9: Foil und Sets je Durchgang einstellbar
                              "je_durchgang": h.version() >= 9})
 
@@ -176,10 +181,15 @@ def routen(h: Helfer) -> list[Route]:
                                       "status": f["karte_status"], "geprueft": f["geprueft"]}
                       for f in fotos if v6 and f["karte_name"]}
             ziele = einsortieren.stand(con, h.nutzer, list(karten.values()))
+            # Wert des Durchgangs und Einzelpreis je Karte (gewählte Preisart, Foil-Preis bei Foil)
+            wert = werte.scan_werte(con, h.nutzer, [did]).get(did)
+            preise = werte.preise_fuer_karten(con, list({f["karte_id"] for f in fotos if f["karte_name"]}))
+            preisart = werte.gewaehlt(con, h.nutzer)
         antwort = [_foto_json(f) for f in fotos]
         for f in antwort:
             if f["karte"]:
                 f["karte"]["ziel"] = ziele.get(f["karte"]["id"])
+                f["karte"]["preis"] = (preise.get(f["karte"]["id"]) or {}).get("wert")
         v9 = "foil" in d.keys()
         return JSONResponse({"id": d["id"], "begonnen": d["begonnen"] + "Z",
                              "beendet": d["beendet"] + "Z" if d["beendet"] else None,
@@ -187,7 +197,7 @@ def routen(h: Helfer) -> list[Route]:
                              # ab Version 9: Foil und erlaubte Sets des Durchgangs (None = ältere Datenbank)
                              "foil": bool(d["foil"]) if v9 else None,
                              "sets": list(erkennung.sets_lesen(d["sets"])) if v9 else None,
-                             "fotos": antwort})
+                             "wert": wert, "preisart": preisart, "fotos": antwort})
 
     async def stand(request):
         """Langes Warten der Scan-Seite: Antwortet, sobald ein Foto nach Nummer `ab` fertig ist, spätestens nach
@@ -212,10 +222,19 @@ def routen(h: Helfer) -> list[Route]:
                 return {"neu": [dict(x) for x in neu], "erkannt": z["erkannt"], "pruefen": z["pruefen"] or 0,
                         "zuletzt": letzte["name"] if letzte else None}
 
+            def wert_lesen():
+                # Wert des letzten Scans (Wunsch des Nutzers, 05.12.2026): letzte erkannte Karte und ganzer Durchgang.
+                # Preise neuer Drucke trägt der Preisabruf kurz nach der Erkennung nach; bis dahin fehlen sie.
+                with closing(h.db()) as con:
+                    con.execute("BEGIN")
+                    return {"wert": werte.scan_werte(con, h.nutzer, [did]).get(did),
+                            "letzte_karte": werte.scan_letzte(con, h.nutzer, did),
+                            "preisart": werte.gewaehlt(con, h.nutzer)}
+
             while True:
                 antwort = await run_in_threadpool(lesen)
                 if antwort["neu"] or time.monotonic() >= ende:
-                    return JSONResponse(antwort)
+                    return JSONResponse({**antwort, **await run_in_threadpool(wert_lesen)})
                 await asyncio.sleep(STAND_TAKT)
         except Fehler as f:
             return fehler(str(f), f.status)

@@ -38,6 +38,7 @@ MONATE = {m: i for i, m in enumerate(("January", "February", "March", "April", "
                                        "September", "October", "November", "December"), 1)}
 NAMENSZEILE = re.compile(r"^\|\s*(?:rowspan=\"?\d+\"?\s*\|)?\s*''(.+?)''\s*$")
 NUMMER_KARTE = re.compile(r"SLD\|#=(\d{1,5})\b")
+ZAHLZELLE = re.compile(r"^\|\s*\d{1,5}\s*$")
 
 
 # ---------------------------------------------------------------- Text
@@ -113,25 +114,70 @@ def haupttabelle(text: str) -> dict[int, list]:
     return aus
 
 
-def superdrop(text: str) -> tuple[str | None, dict[int, str]]:
-    """Superdrop-Seite: (Tag aus der Infobox, {Nummer: Drop}). Kurze Namen der Kartentabelle („Beam Me Up“) werden
-    zum vollen Namen der Übersicht („Star Trek: Beam Me Up“), wenn er damit endet."""
-    tag = None
+def _infobox_tag(text: str) -> str | None:
+    """Verkaufstag aus der Infobox: „release = November 9, 2026“ oder (seit Ende 2026, Dune-Superdrop)
+    „release = {{start date and age|2026|11|30|br=1}}“."""
     r = re.search(r"\|\s*release\s*=\s*([A-Z][a-z]+) (\d{1,2}), (\d{4})", text)
     if r and r.group(1) in MONATE:
-        tag = _tag(f"{r.group(3)}-{MONATE[r.group(1)]:02d}-{int(r.group(2)):02d}")
+        return _tag(f"{r.group(3)}-{MONATE[r.group(1)]:02d}-{int(r.group(2)):02d}")
+    r = re.search(r"\|\s*release\s*=\s*\{\{\s*start date[^|}]*\|\s*(\d{4})\s*\|\s*(\d{1,2})\s*\|\s*(\d{1,2})\s*[|}]",
+                  text, re.IGNORECASE)
+    if r:
+        return _tag(f"{r.group(1)}-{int(r.group(2)):02d}-{int(r.group(3)):02d}")
+    return None
+
+
+def _erste_zelle(zeilen: list[str], i: int) -> str | None:
+    """Rohtext der ersten Zelle, wenn Zeile `i` eine Tabellenzeile beginnt (davor „|-“) und keine Zahl ist."""
+    zeile = zeilen[i].strip()
+    if i == 0 or not zeilen[i - 1].strip().startswith("|-") or not zeile.startswith("|") \
+            or zeile.startswith(("|-", "|}")) or ZAHLZELLE.match(zeile):
+        return None
+    return re.sub(r'^\|\s*(?:rowspan="?\d+"?\s*\|)?', "", zeile).strip() or None
+
+
+def superdrop(text: str) -> tuple[str | None, dict[int, str]]:
+    """Superdrop-Seite: (Tag aus der Infobox, {Nummer: Drop}). Kurze Namen der Kartentabelle („Beam Me Up“) werden
+    zum vollen Namen der Übersicht („Star Trek: Beam Me Up“), wenn er damit endet.
+
+    Drop-Namen stehen kursiv in einer eigenen Zeile (ältere Seiten) oder schlicht als erste Zelle einer Tabellenzeile,
+    auf die eine Zelle mit der Sammlernummer folgt (Dune-Superdrop, 30.11.2026). Eine Zelle mit mehreren Drops
+    (Bonuskarten des ganzen Superdrops) ordnet keine Nummer zu. Eine Karte zählt nur, wenn ihre Nummer in derselben
+    Tabellenzeile als eigene Zelle steht: Beispiele im Fließtext („Potential bonus cards include …“) gehören zu
+    anderen Drops."""
+    tag = _infobox_tag(text)
     voll: list[str] = []
     drop, aus = None, {}
     gesehen_nummer = False
-    for zeile in text.splitlines():
+    zeilennummer = None          # Sammlernummer der aktuellen Tabellenzeile
+    zeilen = text.splitlines()
+    for i, zeile in enumerate(zeilen):
+        rein = zeile.strip()
+        if rein.startswith("|}"):
+            drop = zeilennummer = None
+            continue
+        if rein.startswith("|-"):
+            zeilennummer = None
+            continue
+        if ZAHLZELLE.match(rein):
+            zeilennummer = int(re.sub(r"\D", "", rein))
         k = NAMENSZEILE.match(zeile)
-        if k:
-            name = dropname(k.group(1))
-            if not gesehen_nummer:
-                voll.append(name)
-            passend = [v for v in voll if norm(v).endswith(norm(name))]
-            drop = passend[0] if passend else name
+        roh = k.group(1) if k else _erste_zelle(zeilen, i)
+        folgt_nummer = i + 1 < len(zeilen) and ZAHLZELLE.match(zeilen[i + 1].strip())
+        if roh is not None and (k or folgt_nummer or not gesehen_nummer):
+            if re.search(r"<br\s*/?>", roh, re.IGNORECASE):
+                drop = None          # mehrere Drops in einer Zelle: keinem zuordnen
+            else:
+                name = dropname(roh)
+                if name and not re.fullmatch(r"[$€£]?\s*[\d.,]+", name):
+                    if not gesehen_nummer:
+                        voll.append(name)
+                    if k or folgt_nummer:
+                        passend = [v for v in voll if norm(v).endswith(norm(name))]
+                        drop = passend[0] if passend else name
         for n in NUMMER_KARTE.findall(zeile):
+            if int(n) != zeilennummer:
+                continue
             gesehen_nummer = gesehen_nummer or drop is not None
             if drop and not UNBRAUCHBAR.search(drop):
                 aus.setdefault(int(n), drop)

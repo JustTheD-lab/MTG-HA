@@ -223,6 +223,67 @@ def gesamtwert(con, nutzer: int, preisart: str | None = None) -> dict | None:
     return {"wert": round((z[1] if z else 0) or 0, 2), "ohne_preis": z[2] if z else 0, "tag": tag}
 
 
+# Wert der Bulk-Scans (Wunsch des Nutzers, 05.12.2026): Jedes erkannte Scan-Foto ist genau ein Exemplar und zählt mit
+# dem Einzelpreis seiner Karte (Foil-Preis für Foil-Karten). `karte.anzahl` zählt hier nicht: Gleiche Drucke werden
+# zu einem Posten zusammengefasst (auch mit Karten anderer Herkunft), die Fotos zeigen weiter darauf.
+SQL_SCAN_WERT = """
+SELECT f.durchgang_id, COUNT(*) AS karten, SUM({preis}) AS wert,
+       SUM(CASE WHEN {preis} IS NULL THEN 1 ELSE 0 END) AS ohne_preis
+FROM scan_foto f
+JOIN scan_durchgang sd ON sd.id = f.durchgang_id
+JOIN karte k ON k.id = f.karte_id
+LEFT JOIN kartendaten d ON d.scryfall_id = k.scryfall_id
+LEFT JOIN preis p ON p.cardmarket_id = d.cardmarket_id AND p.tag = ?
+WHERE sd.nutzer_id = ? AND f.status = 'erkannt' {bedingung}
+GROUP BY f.durchgang_id
+"""
+SQL_SCAN_LETZTE = """
+SELECT f.nummer, k.id AS karte_id, k.name, k.set_code, k.nummer AS kartennummer, k.foil, {preis} AS preis
+FROM scan_foto f
+JOIN scan_durchgang sd ON sd.id = f.durchgang_id
+JOIN karte k ON k.id = f.karte_id
+LEFT JOIN kartendaten d ON d.scryfall_id = k.scryfall_id
+LEFT JOIN preis p ON p.cardmarket_id = d.cardmarket_id AND p.tag = ?
+WHERE sd.nutzer_id = ? AND f.durchgang_id = ? AND f.status = 'erkannt'
+ORDER BY f.nummer DESC LIMIT 1
+"""
+
+
+def scan_werte(con, nutzer: int, durchgaenge: list[int] | None = None,
+               preisart: str | None = None) -> dict[int, dict]:
+    """Wert je Scan-Durchgang: {id: {"wert": Euro, "karten": erkannte Fotos, "ohne_preis": davon ohne Preis}}.
+    `durchgaenge` None = alle des Nutzers. Ohne Preistag haben alle Durchgänge den Wert None."""
+    preisart = aufloesen(con, preisart, nutzer)
+    tag = neuester_tag(con)
+    ids = None if durchgaenge is None else [int(i) for i in durchgaenge]
+    if ids == []:
+        return {}
+    bedingung = "" if ids is None else f"AND f.durchgang_id IN ({', '.join('?' for _ in ids)})"
+    sql = SQL_SCAN_WERT.format(preis=preis_ausdruck(preisart), bedingung=bedingung)
+    return {z[0]: {"wert": round(z[2] or 0, 2) if tag else None, "karten": z[1], "ohne_preis": z[3]}
+            for z in con.execute(sql, (tag, nutzer, *(ids or ())))}
+
+
+def scan_letzte(con, nutzer: int, durchgang: int, preisart: str | None = None) -> dict | None:
+    """Zuletzt erkannte Karte eines Durchgangs mit Einzelpreis (None, solange es noch keinen gibt)."""
+    preisart = aufloesen(con, preisart, nutzer)
+    tag = neuester_tag(con)
+    z = con.execute(SQL_SCAN_LETZTE.format(preis=preis_ausdruck(preisart)),
+                    (tag, nutzer, durchgang)).fetchone()
+    if z is None:
+        return None
+    return {"nummer": z[0], "karte_id": z[1], "name": z[2], "set": (z[3] or "").upper(), "kartennummer": z[4],
+            "foil": bool(z[5]), "preis": round(z[6], 2) if z[6] is not None else None}
+
+
+def scan_werte_stand(con, nutzer: int, preisart: str | None = None) -> dict:
+    """Für die Statistik der PC-Erkennung (`/pc/scan/werte`): Wert aller Scan-Durchgänge ohne Kartennamen.
+    {"preisart": Art, "tag": Preistag oder None, "durchgaenge": {"<id>": {"wert", "karten", "ohne_preis"}}}"""
+    preisart = aufloesen(con, preisart, nutzer)
+    return {"preisart": preisart, "tag": neuester_tag(con),
+            "durchgaenge": {str(k): v for k, v in scan_werte(con, nutzer, None, preisart).items()}}
+
+
 # Veränderung am heutigen Bestand: dieselben Karten mit dem Preis des neuesten und des früheren Tages; nur Karten,
 # die an beiden Tagen einen Preis haben (neue Karten verfälschen die Steigerung nicht).
 SQL_VERAENDERUNG = """

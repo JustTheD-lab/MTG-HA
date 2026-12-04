@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.60.0
+- **Wert des Scans.** Beim Bulk-Scan zeigt die Scan-Seite unter dem Namen der zuletzt erkannten Karte ihren Preis und
+  den Wert des ganzen Durchgangs, in der gewählten Preisart und bei Foil mit dem Foil-Preis. Jede gescannte Karte zählt
+  einmal, auch wenn gleiche Karten zu einem Posten zusammengefasst sind. Preise ganz neuer Drucke trägt die App kurz
+  nach der Erkennung nach; bis dahin steht „Preis folgt“.
+- Im Scan-Eingang steht der Wert im Kopf jedes Durchgangs und der Preis unter jeder erkannten Karte.
+- Das Statistikfenster der PC-Erkennung zeigt eine Kachel „Wert des letzten Scans“ (oder des gewählten Durchgangs) und
+  eine Spalte „Wert“ je Durchgang. Die PC-Erkennung holt die Werte dafür alle 20 Sekunden beim Add-on.
+- **Neue Secret Lairs bekommen wieder ihren Namen.** MTG Wiki hat die Seiten der Superdrops umgestellt; die App las
+  dadurch nur noch zwei von zwanzig Seiten, und neue Drops wie der Dune-Superdrop erschienen als „Secret Lair vom …“.
+  Die App versteht jetzt beide Schreibweisen und übernimmt nur Karten aus den Kartentabellen, nicht aus Beispielen im
+  Text. Nach dem Update gleicht das Add-on die Secret Lairs sofort neu ab.
+- Keine Änderung an der Datenbank.
+
 ## 0.59.0
 - **Suchen wie bei Scryfall.** Das Suchfeld im Regal, in der Gesamtsammlung und in jeder Kiste versteht die Syntax
   von Scryfall, zum Beispiel `t:goblin c:r mv<=2`, `o:"draw a card" f:commander`, `id<=esper`, `is:foil`, Klammern,

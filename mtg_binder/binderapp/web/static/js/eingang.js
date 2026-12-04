@@ -1,7 +1,7 @@
 // Scan-Eingang (#/scan/eingang): Durchgänge des Bulk-Scans mit ihren Fotos. Vorschauen ansehen, Fotos
 // verwerfen oder zurückholen (Fotos werden nie gelöscht), Original groß ansehen.
 
-import { holen, senden, esc, gehe, adresse, bildPfad } from './gemeinsam.js';
+import { holen, senden, esc, gehe, adresse, bildPfad, euro } from './gemeinsam.js';
 import { dialog } from './dialog.js';
 
 const STATUS_TEXT = {
@@ -24,6 +24,7 @@ function kopfHtml(d, offen) {
   const warten = (d.neu ?? 0) + (d.in_verarbeitung ?? 0);
   if (warten) teile.push(`${warten} warten auf Erkennung`);
   if (d.erkannt) teile.push(`${d.erkannt} erkannt`);
+  if (d.wert?.karten && d.wert.wert != null) teile.push(`Wert ${euro(d.wert.wert)}`);
   if (d.fehler) teile.push(`${d.fehler} mit Fehler`);
   if (d.verworfen) teile.push(`${d.verworfen} verworfen`);
   const vorschau = d.letzte_vorschau
@@ -50,6 +51,7 @@ function fotoHtml(f) {
       + ` href="${k.kiste_id ? `#/kiste/${Number(k.kiste_id)}` : '#/sammlung'}/karte/${Number(k.id)}">${esc(k.name)}`
       + `${k.status !== 'sicher' && !k.geprueft ? ' <span class="eingang-pruefen">prüfen</span>' : ''}</a>`
     : (f.status === 'fehler' && f.fehler ? `<span class="eingang-grund">${esc(f.fehler)}</span>` : '');
+  const preis = k && k.preis != null ? `<span class="eingang-preis">${esc(euro(k.preis))}</span>` : '';
   const ziel = k ? zielHtml(k.ziel) : '';
   const aktion = (f.status === 'neu' || f.status === 'fehler' || verworfen)
     ? `<button type="button" class="knopf eingang-aktion" data-foto="${f.id}" data-aktion="${verworfen ? 'zurueckholen' : 'verwerfen'}">`
@@ -59,7 +61,7 @@ function fotoHtml(f) {
     + `<button type="button" class="eingang-bild" data-original="${f.id}" aria-label="Foto ${f.nummer} groß ansehen">${bild}</button>`
     + `<span class="eingang-nummer">${f.nummer}</span>`
     + `<span class="eingang-status" title="${esc(titel)}">${esc(STATUS_TEXT[f.status] || f.status)}</span>`
-    + name + ziel + aktion + '</li>';
+    + name + preis + ziel + aktion + '</li>';
 }
 
 /** Ziel der Sortierregeln: „→ Rot · 6+“ (eingeräumt) oder dezent „wartet: Preis fehlt“. */

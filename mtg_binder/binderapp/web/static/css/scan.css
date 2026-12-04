@@ -42,6 +42,8 @@
 .scan-erkannt { margin: 2px 0 0; font-size: 0.84rem; color: var(--messing-hell); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 .scan-erkannt[hidden] { display: none; }
+.scan-wert { margin: 2px 0 0; font-size: 0.84rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.scan-wert[hidden] { display: none; }
 .scan-warten.scan-aktiv { color: var(--messing-hell); }
 .scan-fps { color: var(--text-3); }
 .scan-messwerte { margin: 4px 0 0; font-size: 0.78rem; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -136,6 +138,7 @@
 .eingang-name:hover, .eingang-name:focus-visible { color: var(--messing-hell); }
 .eingang-pruefen { font-size: 0.72rem; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--messing);
   color: var(--messing-hell); }
+.eingang-preis { font-size: 0.78rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .eingang-grund { font-size: 0.78rem; color: #f1b9b0; line-height: 1.3; }
 .eingang-foto--verworfen .eingang-bild { opacity: 0.35; filter: grayscale(1); }
 .eingang-foto--verworfen .eingang-status { color: var(--text-3); }

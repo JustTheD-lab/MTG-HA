@@ -3,7 +3,7 @@
 // „ausloesen“ nimmt das Handy ein Standbild in voller Auflösung auf und lädt es in einer Warteschlange hoch.
 // Das Handy löst nie selbst aus.
 
-import { holen, senden, gehe, vorliebe, esc } from './gemeinsam.js';
+import { holen, senden, gehe, vorliebe, esc, euro, PREISARTEN } from './gemeinsam.js';
 import { dialog } from './dialog.js';
 
 const KARTE = 63 / 88;            // Kartenformat der Scanzone
@@ -602,12 +602,26 @@ async function erkennungFolgen(a) {
       a.el.erkannt.textContent = d.erkannt
         ? `${d.erkannt} erkannt${d.pruefen ? ` (${d.pruefen} zu prüfen)` : ''} · zuletzt: ${d.zuletzt}`
         : '';
+      wertZeigen(a, d);
       if (d.neu.length) {
         bis = Math.max(bis, ...d.neu.map((f) => f.nummer));
         zeitenMelden(a, d.neu);
       }
     } catch { await warte(3000); /* nur eine Anzeige */ }
   }
+}
+
+/** Wert des letzten Scans (Wunsch des Nutzers, 05.12.2026): Preis der zuletzt erkannten Karte und Summe des
+    Durchgangs in der gewählten Preisart. Preise neuer Drucke trägt das Add-on kurz nach der Erkennung nach. */
+function wertZeigen(a, d) {
+  const w = d.wert, k = d.letzte_karte;
+  a.el.wert.hidden = !w || !w.karten;
+  if (a.el.wert.hidden) return;
+  if (w.wert == null) { a.el.wert.textContent = 'Wert: noch keine Preise'; return; }
+  const art = PREISARTEN[d.preisart]?.name;
+  const letzte = k ? (k.preis == null ? 'Preis folgt' : euro(k.preis)) : '–';
+  a.el.wert.textContent = `Letzte Karte ${letzte} · Durchgang ${euro(w.wert)}`
+    + (w.ohne_preis ? ` (${w.ohne_preis} ohne Preis)` : '') + (art ? ` · ${art}` : '');
 }
 
 /** Messwerte für die Statistik am PC: Dauer des Hochladens und Zeit vom Auslösen bis zum sichtbaren Namen. */
@@ -669,6 +683,7 @@ export async function zeigen(wurzel) {
         <p class="scan-status" role="status"></p>
         <p class="scan-nebenzeile"><span class="scan-warten"></span><span class="scan-fps"></span></p>
         <p class="scan-erkannt" hidden></p>
+        <p class="scan-wert" hidden></p>
         <p class="scan-messwerte" hidden></p>
         <p class="meldung scan-fehler" role="alert"></p>
         ${SORTIEREN_HTML}
@@ -692,7 +707,7 @@ export async function zeigen(wurzel) {
     el: {
       buehne: q('.scan-buehne'), rahmen: q('.scan-rahmen'), letztes: q('.scan-letztes'), zaehler: q('.scan-zaehler'),
       warten: q('.scan-warten'), fps: q('.scan-fps'), status: q('.scan-status'), messwerte: q('.scan-messwerte'),
-      erkannt: q('.scan-erkannt'),
+      erkannt: q('.scan-erkannt'), wert: q('.scan-wert'),
       fehler: q('.scan-fehler'), pause: q('.scan-pause'), verwerfen: q('.scan-verwerfen'), lampe: q('.scan-lampe'),
       fertig: q('.scan-fertig'), fort: q('.scan-neu-durchgang'), start: q('.scan-los'), start_: q('.scan-start'),
       lauf: q('.scan-lauf'), fehlerStart: q('.scan-fehler-start'),
@@ -742,6 +757,7 @@ export async function zeigen(wurzel) {
     try {
       const r = await senden('/api/scan/durchgang', { daten: { neu: true, ...(a.einsortieren ? {} : { einsortieren: false }) } });
       a.durchgang = r.id; a.anzahl = 0; a.aufnahmen = []; a.neu = true; a.fortgesetzt = false; a.beendet = false;
+      a.el.wert.hidden = true; a.el.erkannt.hidden = true;
       a.el.fort.hidden = true; a.meldung = 'Neuer Durchgang gestartet.'; a.el.letztes.hidden = true;
       a.foil = false; a.sets = []; einstellungSync(a);   // ein neuer Durchgang beginnt ohne Foil und Set-Auswahl
       anzeigen();
