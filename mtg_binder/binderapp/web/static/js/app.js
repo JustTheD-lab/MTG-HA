@@ -23,6 +23,7 @@
 //   #/proxy/deck/7             dazu die Liste aus Deck 7 übernehmen (fehlende und als Proxy markierte Karten)
 //   #/kaufliste                Kaufliste mit Wunschpreisen (kaufliste.js, Paket 7)
 //   #/deck/7                   Deck 7: Abgleich mit der Sammlung, Fehlt-Liste (deck.js)
+//   #/deck/7/karte/12          dazu Karte 12 groß (ein Exemplar der Zeile aus dem Deck oder der Sammlung)
 //   #/deck/7/bauen             Entnahme für Deck 7 (Karten aus Binder und Kisten holen, deckbau.js)
 //   #/deck/7/zerlegen[?karten=1,2]   Deck zerlegen: Karten zurücklegen (deckbau.js)
 //   #/pruefen                 Prüfansicht: unsichere Karten nacheinander
@@ -114,7 +115,9 @@ export function lesen(hash) {
     const modus = teile[2] === 'bauen' || teile[2]?.split('?')[0] === 'zerlegen' ? teile[2].split('?')[0] : null;
     const abfrage = new URLSearchParams(hash.split('?')[1] ?? '');
     const ids = (abfrage.get('karten') ?? '').split(',').filter((x) => /^\d+$/.test(x)).map(Number);
-    return { ansicht: 'deck', binder: null, kiste: null, sammlung: false, seite: null, karte: null, deck: zahl(teile[1]),
+    // #/deck/7/karte/12: Kartenansicht über dem Deck (Exemplar aus dem Deck oder der Sammlung)
+    const karteId = !modus && teile[2] === 'karte' ? zahl(teile[3]) : null;
+    return { ansicht: 'deck', binder: null, kiste: null, sammlung: false, seite: null, karte: karteId, deck: zahl(teile[1]),
              modus, karten: modus === 'zerlegen' && ids.length ? ids : null };
   }
   if (teile[0] === 'pruefen') {

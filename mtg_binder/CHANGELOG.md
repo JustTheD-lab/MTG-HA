@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.61.0
+- **Karten im Deck antippen.** In der Deckansicht öffnet ein Tippen auf den Namen, das Bild oder die Zeile einer Karte
+  dieselbe Kartenansicht wie in der Sammlung, mit Preisen, Kartentext, Ort und Änderungen. Gezeigt wird das Exemplar,
+  das für die Zeile zählt: zuerst eines aus dem Deck, sonst eines aus Binder oder Kiste. Karten, die dir noch fehlen,
+  haben kein Exemplar und lassen sich deshalb nicht antippen.
+- Esc oder × schließt die Karte, die Deckliste bleibt an derselben Stelle und zeigt Änderungen aus der Kartenansicht
+  sofort.
+- Keine Änderung an der Datenbank.
+
 ## 0.60.0
 - **Wert des Scans.** Beim Bulk-Scan zeigt die Scan-Seite unter dem Namen der zuletzt erkannten Karte ihren Preis und
   den Wert des ganzen Durchgangs, in der gewählten Preisart und bei Foil mit dem Foil-Preis. Jede gescannte Karte zählt

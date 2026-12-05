@@ -432,6 +432,16 @@ function bewertungPlanen(z) {
   }, 4000);
 }
 
+/** Adresse der Kartenansicht über diesem Deck, oder '' ohne Exemplar. */
+function karteZiel(karteId) {
+  return Z && Number.isInteger(Number(karteId)) && karteId != null ? `#/deck/${Number(Z.id)}/karte/${Number(karteId)}` : '';
+}
+
+/** Kartenname, mit Exemplar als Link in die Kartenansicht. */
+function nameHtml(name, ziel) {
+  return ziel ? `<a class="deck-name deck-name-link" href="${ziel}">${esc(name)}</a>` : `<span class="deck-name">${esc(name)}</span>`;
+}
+
 function zeileHtml(k, schreiben) {
   const st = statusVon(k);
   const druck = k.druck_angegeben && k.set_code
@@ -441,9 +451,12 @@ function zeileHtml(k, schreiben) {
   const proxy = schreiben && !k.ausgelassen
     ? `<button type="button" class="knopf deck-proxy" data-zeile="${Number(k.id)}" data-proxy="${k.proxy ? 1 : 0}"`
       + ` aria-pressed="${k.proxy ? 'true' : 'false'}" aria-label="Proxy für ${esc(k.name)}">Proxy</button>` : '';
-  return `<li class="deck-zeile deck-zeile--${st.art}">${bildHtml(k)}`
+  // Kartenansicht: das erste Exemplar der Zeile (zuerst aus dem Deck, dann frei aus der Sammlung); fehlt die Karte, gibt es keins
+  const ziel = karteZiel(k.orte?.[0]?.karte_id);
+  return `<li class="deck-zeile deck-zeile--${st.art}${ziel ? ' deck-zeile--offen' : ''}"${ziel ? ` data-ziel="${ziel}"` : ''}>`
+    + (ziel ? `<a class="deck-bild-link" href="${ziel}" tabindex="-1" aria-hidden="true">${bildHtml(k)}</a>` : bildHtml(k))
     + '<div class="deck-zeile-text">'
-    + `<p class="deck-zeile-kopf"><span class="deck-anzahl">${zahl(k.anzahl)}×</span><span class="deck-name">${esc(k.name)}</span>`
+    + `<p class="deck-zeile-kopf"><span class="deck-anzahl">${zahl(k.anzahl)}×</span>${nameHtml(k.name, ziel)}`
     + `${k.foil ? '<span class="deck-foil" title="Foil">Foil</span>' : ''}</p>`
     + `<p class="deck-zeile-unter">${druck}<span class="deck-status deck-status--${st.art}">${esc(st.text)}</span>${preisHtml(k)}</p>`
     + andereDecksHtml(k) + plakettenHtml(k) + orte + '</div>' + proxy + '</li>';
@@ -538,11 +551,15 @@ function ueberzaehligHtml(d) {
   return '<section class="deck-gruppe deck-gruppe--ueberzaehlig" aria-label="Überzählig">'
     + `<h2 class="deck-gruppe-titel etikett">Überzählig · ${zahl(u.reduce((s, x) => s + (x.anzahl ?? 0), 0))}</h2>`
     + '<p class="deck-hinweis">Diese Karten liegen im Deck, werden aber von keiner Zeile der Liste gebraucht.</p>'
-    + `<ul class="deck-zeilen">${u.map((x) => `<li class="deck-zeile deck-zeile--aus">${bildHtml(x)}<div class="deck-zeile-text">`
-      + `<p class="deck-zeile-kopf"><span class="deck-anzahl">${zahl(x.anzahl)}×</span><span class="deck-name">${esc(x.name)}</span>`
-      + `${x.foil ? '<span class="deck-foil">Foil</span>' : ''}</p>`
-      + `<p class="deck-zeile-unter"><span class="deck-druck">${esc(String(x.set_code ?? '').toUpperCase())}${x.nummer ? ` · ${esc(x.nummer)}` : ''}</span></p>`
-      + '</div></li>').join('')}</ul>`
+    + `<ul class="deck-zeilen">${u.map((x) => {
+      const ziel = karteZiel(x.karte_id);
+      return `<li class="deck-zeile deck-zeile--aus${ziel ? ' deck-zeile--offen' : ''}"${ziel ? ` data-ziel="${ziel}"` : ''}>`
+        + (ziel ? `<a class="deck-bild-link" href="${ziel}" tabindex="-1" aria-hidden="true">${bildHtml(x)}</a>` : bildHtml(x))
+        + `<div class="deck-zeile-text"><p class="deck-zeile-kopf"><span class="deck-anzahl">${zahl(x.anzahl)}×</span>${nameHtml(x.name, ziel)}`
+        + `${x.foil ? '<span class="deck-foil">Foil</span>' : ''}</p>`
+        + `<p class="deck-zeile-unter"><span class="deck-druck">${esc(String(x.set_code ?? '').toUpperCase())}${x.nummer ? ` · ${esc(x.nummer)}` : ''}</span></p>`
+        + '</div></li>';
+    }).join('')}</ul>`
     + (angemeldet() ? `<p><a class="knopf deck-zuruecklegen" href="#/deck/${Number(Z.id)}/zerlegen?karten=${ids}">Zurücklegen</a></p>` : '')
     + '</section>';
 }
@@ -843,7 +860,7 @@ export async function zeigen(wurzel, parameter) {
     kauf: bereich.querySelector('.deck-kaufliste'), kaufSchalter: bereich.querySelector('.deck-kaufliste-schalter'),
     statistik: bereich.querySelector('.deck-statistik'),
     bewertung: bereich.querySelector('.deck-bewertung'), bewertungInhalt: bereich.querySelector('.deck-bewertung-inhalt'),
-    bewZeit: null, bewZaehler: 0, bewAlle: false,
+    bewZeit: null, bewZaehler: 0, bewAlle: false, karteOffen: Boolean(parameter.karte),
     statistikInhalt: bereich.querySelector('.deck-statistik-inhalt'),
     sort: SORTIERUNGEN.some(([s]) => s === vorliebe('deck.sort')) ? vorliebe('deck.sort') : 'gruppe',
   };
@@ -917,7 +934,12 @@ export async function zeigen(wurzel, parameter) {
     const fk = e.target.closest('.deck-bew-formate-knopf');
     if (fk) { formateUmschalten(z, fk); return; }
     const b = e.target.closest('.deck-proxy');
-    if (!b) return;
+    if (!b) {
+      // Tippen auf die Zeile (nicht auf Links, Knöpfe oder Plaketten) öffnet die Karte wie in der Sammlung
+      const zeile = e.target.closest('.deck-zeile--offen');
+      if (zeile && !e.target.closest('a, button, summary, details') && !getSelection()?.toString()) gehe(zeile.dataset.ziel);
+      return;
+    }
     b.disabled = true;
     z.meldung.textContent = '';
     try {
@@ -930,7 +952,7 @@ export async function zeigen(wurzel, parameter) {
   z.sitzung = () => { if (Z === z && z.daten) zeichnen(); };
   window.addEventListener('binder:sitzung', z.sitzung);
   z.taste = (e) => {
-    if (e.key !== 'Escape' || dialogOffen() || Z !== z) return;
+    if (e.key !== 'Escape' || dialogOffen() || Z !== z || /\/karte\/\d+/.test(location.hash)) return;  // Esc schließt erst die Karte
     zurueck('#/');
   };
   document.addEventListener('keydown', z.taste);
@@ -943,7 +965,12 @@ export async function zeigen(wurzel, parameter) {
 export async function aktualisieren(parameter) {
   const wurzel = document.getElementById('buehne');
   const nochDa = Z && !parameter.modus && Z.id === Number(parameter.deck);
-  if (nochDa) return;
+  if (nochDa) {
+    // Zurück aus der Kartenansicht: still neu laden, falls dort etwas geändert wurde (Foil, Druck, Kaufpreis …)
+    if (Z.karteOffen && !parameter.karte) laden(Z, { still: true });
+    Z.karteOffen = Boolean(parameter.karte);
+    return;
+  }
   aufraeumen();
   const { aufraeumenBau } = await import('./deckbau.js');
   aufraeumenBau();
