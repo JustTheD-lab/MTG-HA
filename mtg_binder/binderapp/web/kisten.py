@@ -8,7 +8,7 @@ Tabelle `kartendaten` der App-Datenbank (ab Version 3).
 
 Lesen:
   GET    /api/kisten                    Kisten mit Posten und Karten ({"verfuegbar": false}, wenn Version < 3)
-  GET    /api/kisten/optionen           feste Listen: Sortierungen, Gruppierungen, Farben, Seltenheiten, Typen
+  GET    /api/kisten/optionen           feste Listen: Sortierungen, Gruppierungen, Farben, Seltenheiten, Typen, Drucke
   GET    /api/kiste/{id}                Kopf einer Kiste und vorhandene Werte für die Filterpillen
   GET    /api/kiste/{id}/karten?sort=&richtung=&gruppe=&ab=&anzahl=&fach=&<filter>   Karten, sortiert und gefiltert
   GET    /api/kiste/{id}/fachkasten     Fächer mit Zahlen, Wert und Beispielbildern (Kiste mit Trennkarten)
@@ -71,6 +71,14 @@ SPRACHEN = {"de": "Deutsch", "en": "Englisch", "es": "Spanisch", "fr": "Französ
             "he": "Hebräisch", "la": "Lateinisch", "grc": "Altgriechisch", "ar": "Arabisch",
             "sa": "Sanskrit", "qya": "Quenya"}
 MARKIERUNG = {"unsicher": "unsicher", "name_sicher": "druck_offen"}  # wie server.markierung
+# Spezialdruck (Wunsch des Nutzers, 05.12.2026): Merkmale aus `kartendaten.besonderheiten` (Scryfall, siehe
+# katalog/kartendaten.BESONDERHEITEN) und Scryfall `promo`. Der Retro-Rahmen zählt nicht (Antwort des Nutzers).
+# Foil-Sonderarten trägt der Katalog nur bei Drucken ein, die es nicht auch normal gibt (Seriennummer immer).
+DRUCKARTEN = (("borderless", "Borderless"), ("fullart", "Full Art"), ("showcase", "Showcase"),
+              ("extendedart", "Extended Art"), ("etched", "Etched"), ("textured", "Textured"),
+              ("galaxy", "Galaxy Foil"), ("surge", "Surge Foil"), ("serialized", "Seriennummer"),
+              ("promo", "Promo"))
+DRUCK_ALLE = (("spezial", "Alle Spezialdrucke"), ("standard", "Standarddruck"))
 
 
 def _rang(spalte: str, werte, sonst: int | None = None) -> str:
@@ -244,7 +252,7 @@ def gruppentext(gruppe: str, schluessel: str, extra) -> str:
 # Anfrage lesen und prüfen
 
 SKALARE = ("sort", "richtung", "gruppe", "ab", "anzahl", "foil", "mw_von", "mw_bis", "anzahl_min", "q")
-LISTEN = ("farbe", "seltenheit", "typ", "sprache", "set")
+LISTEN = ("farbe", "seltenheit", "typ", "sprache", "set", "druck")
 SAMMLUNG_SKALARE = ("doppel",)
 KISTEN_SKALARE = ("fach",)
 SAMMLUNG_LISTEN = ("ort", "quelle")
@@ -293,6 +301,37 @@ def _liste(roh: dict, name: str, erlaubt=None, muster=None, gross: bool = False,
     if len(ergebnis) > LISTE_MAX:
         raise Fehler(f"Bei „{name}“ sind höchstens {LISTE_MAX} Werte möglich.")
     return ergebnis
+
+
+def _druckart(wert: str) -> tuple[str, list]:
+    if wert == "promo":
+        return "COALESCE(kd.promo, 0) = 1", []
+    return "(',' || COALESCE(kd.besonderheiten, '') || ',') LIKE ?", [f"%,{wert},%"]
+
+
+def druck_bedingung(wert: str) -> tuple[str, list]:
+    """SQL-Ausdruck (0/1) und Parameter für einen Wert aus DRUCK_ALLE oder DRUCKARTEN.
+    „standard“ braucht bekannte Merkmale: Karten ohne Kartendaten oder aus einem alten Katalog zählen nirgends."""
+    if wert in ("spezial", "standard"):
+        teile = [_druckart(w) for w, _ in DRUCKARTEN]
+        sql = "(" + " OR ".join(s for s, _ in teile) + ")"
+        args = [a for _, p in teile for a in p]
+        return (sql, args) if wert == "spezial" else (f"(kd.besonderheiten IS NOT NULL AND NOT {sql})", args)
+    return _druckart(wert)
+
+
+def drucke_zaehlen(con, wo: str, args) -> list[dict]:
+    """Posten je Druckart für die Filterpillen: „Alle“ und „Standard“ immer, Arten nur, wenn es sie gibt.
+    `wo` ist eine feste Bedingung über `k` mit `?`-Platzhaltern für `args`."""
+    werte_ = (*DRUCK_ALLE, *DRUCKARTEN)
+    spalten, p = [], []
+    for wert, _ in werte_:
+        sql, a = druck_bedingung(wert)
+        spalten.append(f"COALESCE(SUM({sql}), 0)")
+        p += a
+    zeile = con.execute(f"SELECT {', '.join(spalten)} {VON} WHERE {wo}", (*p, *args)).fetchone()
+    return [{"wert": w, "text": t, "posten": zeile[i]} for i, (w, t) in enumerate(werte_)
+            if i < len(DRUCK_ALLE) or zeile[i]]
 
 
 class Anfrage(NamedTuple):
@@ -411,6 +450,12 @@ def anfrage_lesen(query_params, kiste_id: int | None, nutzer: int, katalog=None)
     if saetze:
         where.append(f"{SATZ} IN ({','.join('?' * len(saetze))})")
         args += saetze
+    drucke = _liste(roh, "druck", erlaubt={w for w, _ in (*DRUCK_ALLE, *DRUCKARTEN)},
+                    hinweis="Möglich: " + _auswahl(w for w, _ in (*DRUCK_ALLE, *DRUCKARTEN)) + ".")
+    if drucke:   # mehrere Druckarten: eine genügt
+        teile = [druck_bedingung(w) for w in drucke]
+        where.append("(" + " OR ".join(s for s, _ in teile) + ")")
+        args += [a for _, p in teile for a in p]
     anzahl_min = _zahl(roh, "anzahl_min", 1, 999)
     if anzahl_min is not None:
         where.append("k.anzahl >= ?")
@@ -773,6 +818,7 @@ def routen(h) -> list[Route]:
             "farben": [{"wert": w, "text": t} for w, t in FARBEN],
             "seltenheiten": [{"wert": w, "text": t} for w, t in SELTENHEITEN],
             "typen": [{"wert": w, "text": t} for w, t in TYPEN],
+            "drucke": [{"wert": w, "text": t} for w, t in (*DRUCK_ALLE, *DRUCKARTEN)],
             "etikettfarben": [{"wert": w, "text": t} for w, t in ETIKETTFARBEN],
         })
 
@@ -786,6 +832,7 @@ def routen(h) -> list[Route]:
             kopf = con.execute(SQL_KOPF, (h.nutzer, kiste_id)).fetchone()
             saetze = con.execute(SQL_SAETZE, (h.nutzer, kiste_id)).fetchall()
             sprachen = con.execute(SQL_SPRACHEN, (h.nutzer, kiste_id)).fetchall()
+            drucke = drucke_zaehlen(con, "k.nutzer_id = ? AND +k.kiste_id = ?", (h.nutzer, kiste_id))
             wert = werte.werte(con, h.nutzer, "kiste").get(kiste_id)
             bilanz = gewinn.je(con, h.nutzer, "kiste").get(kiste_id)   # Paket 8: gegen Kaufpreis
             faecher = einsortieren.faecher_lesen(con, h.nutzer, kiste_id)
@@ -803,6 +850,7 @@ def routen(h) -> list[Route]:
             "werte": {
                 "sets": [dict(z) for z in saetze],
                 "sprachen": [dict(z) for z in sprachen],
+                "drucke": drucke,   # Spezialdruck (05.12.2026): [{wert, text, posten}]
                 "manawert_max": 0 if maximum is None else min(20, math.ceil(maximum)),
                 "foils": bool(kopf["foils"]),
                 "ohne_kartendaten": kopf["ohne_kartendaten"],

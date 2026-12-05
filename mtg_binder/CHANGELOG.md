@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.62.0
+- **Nach Spezialdrucken filtern.** Jede Kiste, auch der Scan-Eingang, und die Gesamtsammlung haben einen neuen Filter
+  „Druck“: Borderless, Full Art, Showcase, Extended Art, die Foil-Sonderarten (Etched, Textured, Galaxy, Surge,
+  Seriennummer) und Promos, dazu „Alle Spezialdrucke“ und „Standarddruck“. Der Retro-Rahmen zählt als Standarddruck.
+  Zusammen mit dem Set-Filter findest du so zum Beispiel alle Full Arts eines Sets im Scan-Eingang.
+- Keine Änderung an der Datenbank.
+
 ## 0.61.0
 - **Karten im Deck antippen.** In der Deckansicht öffnet ein Tippen auf den Namen, das Bild oder die Zeile einer Karte
   dieselbe Kartenansicht wie in der Sammlung, mit Preisen, Kartentext, Ort und Änderungen. Gezeigt wird das Exemplar,

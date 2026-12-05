@@ -61,7 +61,9 @@ einfügen, Seiten löschen und Karten als Foil markieren.
 ### Kisten und Gesamtsammlung
 
 Für alles, was nicht im Binder steckt, gibt es Kisten. Du kannst sie als Karteikasten, als Raster oder als Liste
-ansehen und ganz nach Wunsch sortieren, gruppieren und filtern, auch wenn mehrere tausend Karten darin liegen. Mit
+ansehen und ganz nach Wunsch sortieren, gruppieren und filtern, auch wenn mehrere tausend Karten darin liegen. Neben
+Farbe, Seltenheit, Set und Sprache kannst du auch nach Spezialdrucken filtern, also nach Borderless-, Full-Art-,
+Showcase- und Extended-Art-Karten, Foil-Sonderarten und Promos, oder gezielt nur die Standarddrucke zeigen. Mit
 Fächern und Trennkarten bildest du die Aufteilung deiner echten Kisten nach.
 
 Die Gesamtsammlung zeigt alle Karten aus Bindern, Kisten und Decks an einem Ort, und die Suche verrät dir, wo eine

@@ -120,7 +120,7 @@ async function optionenHolen() {
 // ---------- Filter ----------
 
 const leererFilter = () => ({ farbe: [], mw_von: null, mw_bis: null, seltenheit: [], typ: [], sprache: [],
-  foil: null, set: [], anzahl_min: null, q: '', ort: [], quelle: [], doppel: null });
+  foil: null, set: [], druck: [], anzahl_min: null, q: '', ort: [], quelle: [], doppel: null });
 const QUELLEN = ['scan', 'manabox', 'manuell'];
 
 function filterLesen(roh, optionen) {
@@ -135,6 +135,7 @@ function filterLesen(roh, optionen) {
   f.typ = liste('typ', optionen.typen.map((x) => x.wert));
   f.sprache = liste('sprache').filter((w) => /^[a-z]{2,3}$/.test(w));
   f.set = liste('set').filter((w) => /^[a-z0-9]{2,8}$/.test(w));
+  f.druck = liste('druck', (optionen.drucke || []).map((x) => x.wert));   // Spezialdruck (05.12.2026)
   const ganz = (w, von, bis) => (Number.isInteger(w) && w >= von && w <= bis ? w : null);
   f.mw_von = ganz(o.mw_von, 0, 20);
   f.mw_bis = ganz(o.mw_bis, 0, 20);
@@ -150,7 +151,7 @@ function filterLesen(roh, optionen) {
 /** Abfrage-Parameter der Filter; Ort, Quelle und Doppel gibt es nur in der Gesamtsammlung. */
 function filterParameter(f, sammlung = false) {
   const p = new URLSearchParams();
-  const listen = ['farbe', 'seltenheit', 'typ', 'sprache', 'set', ...(sammlung ? ['ort', 'quelle'] : [])];
+  const listen = ['farbe', 'seltenheit', 'typ', 'sprache', 'set', 'druck', ...(sammlung ? ['ort', 'quelle'] : [])];
   for (const name of listen) if (f[name].length) p.set(name, f[name].join(','));
   if (sammlung && f.doppel === 1) p.set('doppel', '1');
   if (f.mw_von !== null) p.set('mw_von', f.mw_von);
@@ -181,6 +182,7 @@ function aktiveFilter(s) {
   for (const w of f.sprache) ergebnis.push({ name: 'sprache', wert: w, text: sprachName(w) });
   if (f.foil !== null) ergebnis.push({ name: 'foil', wert: String(f.foil), text: f.foil ? 'Nur Foil' : 'Kein Foil' });
   for (const w of f.set) ergebnis.push({ name: 'set', wert: w, text: `Set ${w.toUpperCase()}` });
+  for (const w of f.druck) ergebnis.push({ name: 'druck', wert: w, text: text(o.drucke || [], w) });
   if (s.sammlung) {
     for (const w of f.ort) {
       const ort = s.kopf.orte.find((x) => x.wert === w);
@@ -396,6 +398,10 @@ function geruestHtml(s) {
   const ansichten = ANSICHTEN.map((a) => `<button type="button" class="knopf kiste-segment" data-ansicht="${a}"`
     + ` aria-pressed="false">${SYM[a]}<span>${ANSICHT_TEXT[a]}</span></button>`).join('');
   const sprachen = w.sprachen.map((x) => pille('sprache', x.code, `${sprachName(x.code)} · ${zahl(x.posten)}`, false)).join('');
+  // Spezialdruck: „Alle“ und „Standard“ immer, die Arten nur, wenn es sie hier gibt (Server zählt)
+  const drucke = w.drucke || [];
+  const druckPillen = drucke.some((x) => x.posten)
+    ? drucke.map((x) => pille('druck', x.wert, `${x.text} · ${zahl(x.posten)}`, false)).join('') : '';
   const sets = '<option value="">Set hinzufügen …</option>' + w.sets.map((x) => `<option value="${esc(x.code)}">`
     + `${esc(x.code.toUpperCase())}${x.name ? ` · ${esc(x.name)}` : ''} (${zahl(x.posten)})</option>`).join('');
   return `
@@ -470,6 +476,8 @@ function geruestHtml(s) {
       ${sprachen ? `<fieldset class="kiste-gruppe"><legend class="etikett">Sprache</legend><div class="kiste-pillen">${sprachen}</div></fieldset>` : ''}
       ${w.foils ? `<fieldset class="kiste-gruppe"><legend class="etikett">Foil</legend><div class="kiste-pillen">
         ${pille('foil', '1', 'Nur Foil', false)}${pille('foil', '0', 'Kein Foil', false)}</div></fieldset>` : ''}
+      ${druckPillen ? `<fieldset class="kiste-gruppe kiste-gruppe-breit"><legend class="etikett">Druck</legend>
+        <div class="kiste-pillen">${druckPillen}</div></fieldset>` : ''}
       ${w.sets.length ? `<fieldset class="kiste-gruppe"><legend class="etikett">Set</legend>
         <select class="feld kiste-setwahl" aria-label="Set hinzufügen">${sets}</select></fieldset>` : ''}
       <fieldset class="kiste-gruppe"><legend class="etikett">Anzahl mindestens</legend>
@@ -1081,7 +1089,11 @@ function filterKlick(knopf) {
     } else {
       const i = f[name].indexOf(wert);
       if (i >= 0) f[name].splice(i, 1);
-      else f[name].push(wert);
+      else if (name === 'druck' && wert === 'standard') f.druck = ['standard'];   // schließt die Spezialdrucke aus
+      else {
+        if (name === 'druck') f.druck = f.druck.filter((w) => w !== 'standard');
+        f[name].push(wert);
+      }
     }
   });
 }

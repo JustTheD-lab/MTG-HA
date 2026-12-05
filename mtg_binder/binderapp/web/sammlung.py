@@ -96,6 +96,7 @@ def routen(h) -> list[Route]:
             ohne = con.execute(SQL_OHNE_ORT, (n,)).fetchone()
             saetze = con.execute(SQL_SAETZE, (n,)).fetchall()
             sprachen = con.execute(SQL_SPRACHEN, (n,)).fetchall()
+            drucke = k_.drucke_zaehlen(con, f"k.nutzer_id = ? AND {k_.ORT_DA}", (n,))
             orte = con.execute(SQL_ORTE, (n, n, n)).fetchall()
             wert = werte.gesamtwert(con, n)
             bilanz = gewinn.gesamt(con, n)   # Paket 8: gegen Kaufpreis
@@ -118,6 +119,7 @@ def routen(h) -> list[Route]:
             "werte": {
                 "sets": [dict(s) for s in saetze],
                 "sprachen": [dict(s) for s in sprachen],
+                "drucke": drucke,   # Spezialdruck (05.12.2026)
                 "manawert_max": 0 if maximum is None else min(20, math.ceil(maximum)),
                 "foils": bool(z["foils"]),
                 "ohne_kartendaten": z["ohne_kartendaten"],
