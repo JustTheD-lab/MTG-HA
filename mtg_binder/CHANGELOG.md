@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.63.0
+- **Das Dashboard lädt deutlich schneller.** Bisher rechnete es nach jeder Änderung an der Sammlung alle Werte und den
+  ganzen Preisverlauf neu. Jetzt merkt es sich den Verlauf je Preistag und rechnet nur den neuesten Tag frisch; der
+  tägliche Preisabruf bereitet das Dashboard gleich mit vor. Am PC gemessen: erster Aufruf 2,2 statt 5,6 Sekunden,
+  nach einer Änderung an der Sammlung 0,8 statt 4,1 Sekunden. Die angezeigten Werte bleiben gleich.
+- Die Liste der Sets lädt gleichzeitig mit dem Rest, und die Bilder der teuersten Karten kommen in passender Größe
+  (am PC rund ein Drittel der Datenmenge).
+- Keine Änderung an der Datenbank.
+
 ## 0.62.0
 - **Nach Spezialdrucken filtern.** Jede Kiste, auch der Scan-Eingang, und die Gesamtsammlung haben einen neuen Filter
   „Druck“: Borderless, Full Art, Showcase, Extended Art, die Foil-Sonderarten (Etched, Textured, Galaxy, Surge,

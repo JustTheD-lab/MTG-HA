@@ -5,7 +5,7 @@
 //                          Binder und Kisten, Zuwachs, Scans, fast vollständige Sets, kommende Secret-Lair-Drops
 //   #/dashboard/karte/12   dazu Karte 12 groß
 //
-// Daten: /api/dashboard (web/dashboard.py), dazu /api/sets für die Sets. Graphen ohne Bibliothek: Der Verlauf ist ein
+// Daten: /api/dashboard (web/dashboard.py), gleichzeitig /api/sets für die Sets. Graphen ohne Bibliothek: Der Verlauf ist ein
 // SVG in echter Pixelbreite, Balken und Säulen sind HTML. Alle Verteilungen sind einfarbig (Messing) und tragen ihren
 // Namen als Text, die Farbe sagt also nie allein, was gemeint ist; die Punkte bei den Magic-Farben sind nur Beiwerk.
 
@@ -83,11 +83,15 @@ function delta(euroWert, prozent = null) {
     + (prozent != null ? ` <span class="dash-delta-prozent">(${esc(prozentText(prozent))})</span>` : '') + '</span>';
 }
 
-function bildHtml(k, breite, klasse = '') {
+/** Kartenbild; mit `groesse` (größte Anzeigebreite in Pixeln) wählt der Browser zwischen 200 und 400 Pixel Breite,
+ *  am PC reicht meist die kleine Datei, am Handy mit hoher Pixeldichte nimmt er die große. */
+function bildHtml(k, breite, klasse = '', groesse = 0) {
   const daten = `data-sid="${esc(k.scryfall_id ?? '')}" data-name="${esc(k.name)}"`;
   const quelle = k.bild ? bildUrl('scryfall', k.bild, breite) : scryfallBild(k.scryfall_id);
   if (!quelle) return `<span class="dash-flaeche ${klasse}">${esc(k.name)}</span>`;
-  return `<img class="dash-bild ${klasse}" src="${quelle}" width="63" height="88" alt="" loading="lazy" decoding="async" ${daten}>`;
+  const auswahl = k.bild && groesse
+    ? ` srcset="${bildUrl('scryfall', k.bild, 200)} 200w, ${bildUrl('scryfall', k.bild, 400)} 400w" sizes="${groesse}px"` : '';
+  return `<img class="dash-bild ${klasse}" src="${quelle}"${auswahl} width="63" height="88" alt="" loading="lazy" decoding="async" ${daten}>`;
 }
 
 function zahlenTabelle(kopf, zeilen) {
@@ -319,7 +323,7 @@ function kachelnHtml(d) {
 function galerieHtml(d) {
   if (!d.teuerste.length) return '';
   const karte = (k) => `<li><a class="dash-karte" href="#/dashboard/karte/${k.karte_id}" aria-label="${esc(`${k.name}, ${euro(k.preis)}, Karte öffnen`)}">`
-    + `<span class="dash-karte-bild">${bildHtml(k, 400)}${k.foil ? '<span class="dash-foil">Foil</span>' : ''}</span>`
+    + `<span class="dash-karte-bild">${bildHtml(k, 400, '', 172)}${k.foil ? '<span class="dash-foil">Foil</span>' : ''}</span>`
     + `<span class="dash-karte-preis">${esc(euro(k.preis))}</span>`
     + `<span class="dash-karte-name">${esc(k.name)}</span>`
     + `<span class="dash-karte-set">${esc(`${k.set} ${k.nummer ?? ''}`)}${k.anzahl > 1 ? ` · ${zahl(k.anzahl)}×` : ''}</span></a></li>`;
@@ -443,11 +447,12 @@ function dropsHtml(d) {
     { klasse: 'dash-halb', unter: 'Rechts: die teuersten Reprints zusammen, keine Empfehlung' });
 }
 
-async function setsLaden(ziel) {
+/** Fast vollständige Sets; `anfrage` läuft schon seit dem Start der Seite neben /api/dashboard her. */
+async function setsLaden(ziel, anfrage) {
   const z = Z;
   let antwort;
-  try { antwort = await holen('/api/sets'); } catch { return; }
-  if (Z !== z || !antwort.verfuegbar) return;
+  try { antwort = await anfrage; } catch { return; }
+  if (Z !== z || !antwort?.verfuegbar) return;
   const fast = antwort.sets.filter((s) => s.im_katalog && s.drucke_gesamt >= 20 && s.drucke_da < s.drucke_gesamt)
     .sort((a, b) => b.drucke_da / b.drucke_gesamt - a.drucke_da / a.drucke_gesamt).slice(0, 5);
   if (!fast.length) return;
@@ -495,6 +500,7 @@ function verdrahten(bereich) {
     const bild = e.target;
     if (!(bild instanceof HTMLImageElement)) return;
     const sid = bild.dataset.sid;
+    bild.removeAttribute('srcset');   // sonst bliebe der Browser bei der fehlenden Datei
     if (sid && !Z?.ha && !bild.dataset.lokal) {
       bild.dataset.lokal = '1';
       bild.src = adresse(`/api/pruefen/bild/${sid}`);
@@ -551,6 +557,9 @@ export async function zeigen(wurzel) {
   };
   document.addEventListener('keydown', z.taste);
 
+  // Die Sets nicht erst nach dem Dashboard anfragen: Beide Anfragen laufen gleichzeitig (Messung 09.12.2026)
+  const sets = holen('/api/sets');
+  sets.catch(() => {});
   let daten;
   try {
     [daten, { ha: z.ha }] = await Promise.all([holen('/api/dashboard'), sitzungLaden()]);
@@ -573,7 +582,7 @@ export async function zeigen(wurzel) {
   verlaufZeichnen();
   if (daten.tag) bewegungZeichnen();
   verteilungZeichnen();
-  setsLaden(inhalt.querySelector('.dash-ausblick'));
+  setsLaden(inhalt.querySelector('.dash-ausblick'), sets);
   z.beobachter = new ResizeObserver(() => {
     const box = bereich.querySelector('.dash-verlauf');
     if (box && Z === z && box.clientWidth !== z.verlaufBreite) verlaufZeichnen();

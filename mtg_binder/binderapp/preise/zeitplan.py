@@ -145,11 +145,20 @@ class Preisabruf(threading.Thread):
     def run(self) -> None:
         global _aktiv
         _aktiv = self
+        erster = True
         while not self.halt.is_set():
+            ergebnis = None
             try:
-                einmal(self.datenbank, self.ordner, self.katalog)
+                ergebnis = einmal(self.datenbank, self.ordner, self.katalog)
             except Exception as fehler:   # nie den Server stören; nächster Versuch beim nächsten Blick
                 log.warning("Preisabruf fehlgeschlagen: %s", fehler)
+            if ergebnis is not None or erster:
+                try:   # Verlauf des Dashboards vorrechnen (09.12.2026): Der erste Blick am Tag soll nicht warten
+                    from binderapp.web import dashboard
+                    dashboard.vorwaermen(self.datenbank)
+                except Exception as fehler:
+                    log.warning("Dashboard vorrechnen fehlgeschlagen: %s", fehler)
+            erster = False
             try:
                 offene_einsortieren(self.datenbank)
             except Exception as fehler:

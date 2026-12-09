@@ -347,10 +347,9 @@ FROM karte k
 JOIN kartendaten d ON d.scryfall_id = k.scryfall_id
 JOIN preis p ON p.cardmarket_id = d.cardmarket_id AND p.tag = ?
 JOIN preis q ON q.cardmarket_id = d.cardmarket_id AND q.tag = ?
-WHERE k.nutzer_id = ? AND {jetzt} IS NOT NULL AND {frueher} IS NOT NULL AND max({jetzt}, {frueher}) >= ? {extra}
+WHERE k.nutzer_id = ? AND {jetzt} IS NOT NULL AND {frueher} IS NOT NULL AND max({jetzt}, {frueher}) >= ?
 GROUP BY k.scryfall_id, k.foil
-HAVING euro {vergleich} 0
-ORDER BY {ordnung} {richtung}, name LIMIT ?
+HAVING euro != 0
 """
 
 
@@ -383,17 +382,34 @@ def groesste_aenderung(con, nutzer: int, anzahl: int = 5, preisart: str | None =
         raise ValueError(sortierung)
     preisart = aufloesen(con, preisart, nutzer)
     tag, frueher_tag = neuester_tag(con), vergleichstage(con, ALLE_ABSTAENDE)[abstand]
+    zeilen = _aenderungen(con, nutzer, preisart, tag, frueher_tag, mindestpreis)
+    return _gewinner_verlierer(zeilen, sortierung, anzahl, mit_bild)
+
+
+def _aenderungen(con, nutzer: int, preisart: str, tag: str | None, frueher_tag: str | None,
+                 mindestpreis: float) -> list:
+    """Alle bewegten Drucke zum früheren Tag in einer Abfrage; Auswahl und Reihenfolge macht `_gewinner_verlierer`
+    (Dashboard: vorher 16 Abfragen für vier Abstände, jetzt vier; Messung 09.12.2026)."""
     if tag is None or frueher_tag is None:
-        return {"gewinner": [], "verlierer": []}
-    jetzt, frueher = preis_ausdruck(preisart, "p"), preis_ausdruck(preisart, "q")
-    ordnung, extra = ("euro", "") if sortierung == "euro" else         (f"({jetzt} - {frueher}) / {frueher}", f"AND {frueher} > 0")
+        return []
+    sql = SQL_AENDERUNG_KARTEN.format(jetzt=preis_ausdruck(preisart, "p"), frueher=preis_ausdruck(preisart, "q"))
+    return con.execute(sql, (tag, frueher_tag, nutzer, mindestpreis)).fetchall()
+
+
+def _gewinner_verlierer(zeilen: list, sortierung: str, anzahl: int, mit_bild: bool) -> dict[str, list[dict]]:
+    """Gewinner (Änderung über 0, größte zuerst) und Verlierer (unter 0, kleinste zuerst), bei gleichem Wert nach Name.
+    „prozent“ ordnet nach der Änderung des Einzelpreises und lässt Drucke ohne früheren Preis über 0 aus."""
+    if sortierung == "prozent":
+        zeilen = [z for z in zeilen if z["preis_vorher"] > 0]
+        wert = lambda z: (z["preis"] - z["preis_vorher"]) / z["preis_vorher"]   # noqa: E731
+    else:
+        wert = lambda z: z["euro"]   # noqa: E731
     ergebnis = {}
-    for liste, vergleich, richtung in (("gewinner", ">", "DESC"), ("verlierer", "<", "ASC")):
-        sql = SQL_AENDERUNG_KARTEN.format(jetzt=jetzt, frueher=frueher, vergleich=vergleich, richtung=richtung,
-                                          ordnung=ordnung, extra=extra)
+    for liste, auswahl, vorzeichen in (("gewinner", lambda z: z["euro"] > 0, -1), ("verlierer", lambda z: z["euro"] < 0, 1)):
+        reihe = sorted((z for z in zeilen if auswahl(z)), key=lambda z: (vorzeichen * wert(z), z["name"]))[:anzahl]
         ergebnis[liste] = [{**_karte_eintrag(z, mit_bild), "preis_vorher": round(z["preis_vorher"], 2),
                             "euro": round(z["euro"], 2), "prozent": _prozent(z["preis"], z["preis_vorher"])}
-                           for z in con.execute(sql, (tag, frueher_tag, nutzer, mindestpreis, anzahl))]
+                           for z in reihe]
     return ergebnis
 
 
@@ -407,8 +423,10 @@ def rangliste(con, nutzer: int, preisart: str | None = None, abstaende=RANGLISTE
     """Gewinner und Verlierer je Abstand und Sortierung mit Mindestpreis (Paket 9):
     {"mindestpreis": …, "anzahl": …, "abstaende": {name: {"tag": Vergleichstag, "euro": {…}, "prozent": {…}}}}."""
     preisart = aufloesen(con, preisart, nutzer)
-    tage = vergleichstage(con, ALLE_ABSTAENDE)
-    return {"mindestpreis": RANGLISTE_MINDESTPREIS, "anzahl": anzahl,
-            "abstaende": {name: {"tag": tage[name], **{s: groesste_aenderung(
-                con, nutzer, anzahl, preisart, name, mit_bild, RANGLISTE_MINDESTPREIS, s) for s in SORTIERUNGEN}}
-                for name in abstaende}}
+    tag, tage = neuester_tag(con), vergleichstage(con, ALLE_ABSTAENDE)
+    ergebnis = {}
+    for name in abstaende:   # eine Abfrage je Abstand, beide Sortierungen daraus
+        zeilen = _aenderungen(con, nutzer, preisart, tag, tage[name], RANGLISTE_MINDESTPREIS)
+        ergebnis[name] = {"tag": tage[name],
+                          **{s: _gewinner_verlierer(zeilen, s, anzahl, mit_bild) for s in SORTIERUNGEN}}
+    return {"mindestpreis": RANGLISTE_MINDESTPREIS, "anzahl": anzahl, "abstaende": ergebnis}

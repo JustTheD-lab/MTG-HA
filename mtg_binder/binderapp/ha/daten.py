@@ -95,8 +95,9 @@ def status(con, nutzer: int = NUTZER) -> dict:
     }
 
 
-def werte(con, nutzer: int = NUTZER, preisart: str | None = None) -> dict:
-    preisart = preise.aufloesen(con, preisart, nutzer)   # ohne Angabe die Einstellung des Nutzers
+def kopf(con, nutzer: int, preisart: str, fehlt_kosten: bool = True) -> dict:
+    """Gesamtwert, Karten, Veränderung und Orte mit Wert (Teil von `werte`; das Dashboard braucht nur diesen Teil und
+    ohne `fehlt_kosten` der Decks, das spart dort den Deckabgleich je Deck)."""
     gesamt = preise.gesamtwert(con, nutzer, preisart)
     sammlung = con.execute(SQL_SAMMLUNG.format(deck="OR deck_id IS NOT NULL" if version(con) >= 8 else ""),
                            (nutzer,)).fetchone()
@@ -115,11 +116,29 @@ def werte(con, nutzer: int = NUTZER, preisart: str | None = None) -> dict:
         from binderapp.decks import abgleich
         wert_decks = preise.werte(con, nutzer, "deck", preisart)
         for z in con.execute(SQL_DECKS, (nutzer,)).fetchall():
-            fehlt = abgleich.abgleichen(con, nutzer, abgleich.deck_holen(con, nutzer, z["id"]), preisart)["wert"]
-            decks.append({"id": z["id"], "name": z["name"], "karten": z["karten"],
-                          "wert": wert_decks.get(z["id"], {}).get("wert", 0.0) if gesamt else None,
-                          "fehlt_kosten": fehlt["fehlt"] if fehlt else None})
-    veraenderung = preise.veraenderung_gesamt(con, nutzer, preisart)
+            deck = {"id": z["id"], "name": z["name"], "karten": z["karten"],
+                    "wert": wert_decks.get(z["id"], {}).get("wert", 0.0) if gesamt else None}
+            if fehlt_kosten:
+                fehlt = abgleich.abgleichen(con, nutzer, abgleich.deck_holen(con, nutzer, z["id"]), preisart)["wert"]
+                deck["fehlt_kosten"] = fehlt["fehlt"] if fehlt else None
+            decks.append(deck)
+    return {
+        "preisart": preisart,
+        "preistag": gesamt["tag"] if gesamt else None,
+        "gesamtwert": gesamt["wert"] if gesamt else None,
+        "ohne_preis": gesamt["ohne_preis"] if gesamt else None,
+        "karten": sammlung["karten"],
+        "posten": sammlung["posten"],
+        "veraenderung": preise.veraenderung_gesamt(con, nutzer, preisart),
+        "binder": binder,
+        "kisten": kisten,
+        "decks": decks,
+    }
+
+
+def werte(con, nutzer: int = NUTZER, preisart: str | None = None) -> dict:
+    preisart = preise.aufloesen(con, preisart, nutzer)   # ohne Angabe die Einstellung des Nutzers
+    k = kopf(con, nutzer, preisart)
     aenderung = preise.groesste_aenderung(con, nutzer, TOP, preisart)
     # Paket 9: Top 5 der Woche in Euro, nur Karten ab 0,50 € (heute oder am Vergleichstag)
     woche = preise.groesste_aenderung(con, nutzer, TOP, preisart, "tage7", mindestpreis=preise.RANGLISTE_MINDESTPREIS)
@@ -127,16 +146,7 @@ def werte(con, nutzer: int = NUTZER, preisart: str | None = None) -> dict:
     kauf = kaufliste.fuer_home_assistant(con, nutzer, preisart)
     return {
         "kaufliste": kauf,
-        "preisart": preisart,
-        "preistag": gesamt["tag"] if gesamt else None,
-        "gesamtwert": gesamt["wert"] if gesamt else None,
-        "ohne_preis": gesamt["ohne_preis"] if gesamt else None,
-        "karten": sammlung["karten"],
-        "posten": sammlung["posten"],
-        "veraenderung": veraenderung,
-        "binder": binder,
-        "kisten": kisten,
-        "decks": decks,
+        **k,
         "teuerste": preise.teuerste(con, nutzer, TOP, preisart),
         "gewinner": aenderung["gewinner"],
         "verlierer": aenderung["verlierer"],

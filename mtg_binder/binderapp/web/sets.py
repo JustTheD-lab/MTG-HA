@@ -58,6 +58,43 @@ def _besitz(con, nutzer: int, code: str | None = None) -> list:
     return con.execute(sql, (nutzer, code) if code else (nutzer,)).fetchall()
 
 
+# Sets und ihre Drucke aus dem Katalog, gemerkt bis zur nächsten Änderung der Katalogdatei: Die Übersicht und das
+# Dashboard („Fast vollständige Sets“) lasen sonst bei jedem Aufruf alle Drucke der Sets (am PC 0,45 s für 265 Sets und
+# 81.000 Drucke; Messung 09.12.2026). Der Katalog schreibt ohne WAL, jede Änderung ändert also die Datei selbst.
+_KATALOG_MERK: dict = {"schluessel": None, "sets": {}}
+_KATALOG_SPERRE = threading.Lock()
+
+
+def _katalog_sets(kat, pfad, codes: list[str]) -> tuple[dict, dict]:
+    """({Set: {"set_code", "name", "erschienen"}}, {Set: {"nummern": Menge, "oracle": Menge}}) für `codes`; Sets, die
+    der Katalog nicht kennt, fehlen in beiden."""
+    datei = Path(pfad).stat()
+    schluessel = (str(pfad), datei.st_mtime_ns, datei.st_size)
+    with _KATALOG_SPERRE:
+        if _KATALOG_MERK["schluessel"] != schluessel:
+            _KATALOG_MERK.update(schluessel=schluessel, sets={})
+        bekannt = dict(_KATALOG_MERK["sets"])
+    fehlen = [c for c in codes if c not in bekannt]
+    neu: dict[str, tuple] = {}
+    for anfang in range(0, len(fehlen), 400):
+        teil = fehlen[anfang:anfang + 400]
+        platz = ", ".join("?" for _ in teil)
+        saetze = {z["set_code"]: dict(z) for z in
+                  kat.execute(f"SELECT set_code, name, erschienen FROM satz WHERE set_code IN ({platz})", teil)}
+        drucke: dict[str, dict] = {}
+        for z in kat.execute(f"SELECT set_code, nummer, oracle_id FROM druck WHERE set_code IN ({platz})", teil):
+            d = drucke.setdefault(z["set_code"], {"nummern": set(), "oracle": set()})
+            d["nummern"].add(z["nummer"])
+            d["oracle"].add(z["oracle_id"])
+        neu.update({c: (saetze.get(c), drucke.get(c)) for c in teil})
+    with _KATALOG_SPERRE:
+        if _KATALOG_MERK["schluessel"] == schluessel:
+            _KATALOG_MERK["sets"].update(neu)
+    alle = {**bekannt, **neu}
+    gesamt = {c: alle[c][0] for c in codes if alle[c][0] is not None}
+    return gesamt, {c: alle[c][1] for c in codes if alle[c][1] is not None}
+
+
 # Preise aus der Preisdatei je Set, gemerkt bis zur nächsten Datei (die ganze Datei lesen dauert am PC rund 0,3 s)
 _PREISE_MERK: dict[tuple, tuple[str, dict]] = {}
 _PREISE_SPERRE = threading.Lock()
@@ -175,17 +212,7 @@ def routen(h) -> list[Route]:
         if kat is None:
             return {"verfuegbar": False, "sets": []}
         with closing(kat):
-            codes = list(je_set)
-            gesamt, drucke = {}, {}
-            for anfang in range(0, len(codes), 400):
-                teil = codes[anfang:anfang + 400]
-                platz = ", ".join("?" for _ in teil)
-                for z in kat.execute(f"SELECT set_code, name, erschienen FROM satz WHERE set_code IN ({platz})", teil):
-                    gesamt[z["set_code"]] = dict(z)
-                for z in kat.execute(f"SELECT set_code, nummer, oracle_id FROM druck WHERE set_code IN ({platz})", teil):
-                    d = drucke.setdefault(z["set_code"], {"nummern": set(), "oracle": set()})
-                    d["nummern"].add(z["nummer"])
-                    d["oracle"].add(z["oracle_id"])
+            gesamt, drucke = _katalog_sets(kat, h.katalog_pfad, list(je_set))
         aus = []
         for code, s in je_set.items():
             d = drucke.get(code, {"nummern": set(), "oracle": set()})
