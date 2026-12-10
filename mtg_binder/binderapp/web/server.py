@@ -58,7 +58,8 @@ from starlette.staticfiles import StaticFiles
 
 from binderapp.addon import pc_version
 from binderapp.db import leeren, seiten
-from binderapp.db.datenbank import MINDEST, aendern, einfuegen, mit_scan_ausschnitt, schreiben, verbinden, version
+from binderapp.db.datenbank import (MINDEST, aendern, einfuegen, foil_hinweise, mit_scan_ausschnitt, schreiben,
+                                    verbinden, version)
 from binderapp.db.seiten import Fehler
 from binderapp.preise import gewinn, werte
 from binderapp.katalog import kartentext
@@ -212,6 +213,7 @@ def markierung(status: str | None) -> str | None:
 
 
 def _karte_kurz(z) -> dict:
+    """Karte einer Tasche; `foil_hinweis` (ab Version 25) setzt die Route dazu."""
     return {
         "id": z["karte_id"], "name": z["name"], "set": z["set_code"], "nummer": z["nummer"],
         "sprache": z["sprache"], "foil": bool(z["foil"]), "anzahl": z["anzahl"],
@@ -344,6 +346,7 @@ def erstellen(daten: Path = STANDARD_DATEN, fotos: Path | None = None, konfig: P
             preise = werte.preise_fuer_karten(con, [z["karte_id"] for z in zeilen if z["karte_id"] is not None])
             wert = werte.werte(con, NUTZER, "binder").get(int(binder_id))
             bilanz = gewinn.je(con, NUTZER, "binder").get(int(binder_id))   # Paket 8: gegen Kaufpreis
+            hinweise = foil_hinweise(con, [z["karte_id"] for z in zeilen if z["karte_id"] is not None])
         zeilen_n, spalten_n = seiten.raster_masse(b["raster"])
         seiten_je: dict[int, dict] = {}
         taschen: dict[int, dict] = {}
@@ -364,7 +367,8 @@ def erstellen(daten: Path = STANDARD_DATEN, fotos: Path | None = None, konfig: P
                 taschen[z["tasche_id"]] = tasche
                 seite["taschen"].append(tasche)
             if z["karte_id"] is not None:
-                tasche["karten"].append({**_karte_kurz(z), "preis": preise.get(z["karte_id"])})
+                tasche["karten"].append({**_karte_kurz(z), "preis": preise.get(z["karte_id"]),
+                                         "foil_hinweis": hinweise.get(z["karte_id"])})
         for tasche in taschen.values():  # meist genau eine Karte je Tasche
             tasche["karte"] = tasche["karten"][0] if tasche["karten"] else None
         return JSONResponse({**dict(b), "zeilen": zeilen_n, "spalten": spalten_n,

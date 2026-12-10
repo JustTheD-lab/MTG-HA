@@ -234,12 +234,18 @@ def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | Non
         aendern(con, nutzer, QUELLE, "scan_foto", scan_id, {"status": "fehler", "fehler": grund, "erkennung": ERKENNUNG})
         return {"karte_id": None, "fehler": grund}
     kiste = scan_kiste(con, nutzer)
+    # Foil am Stern (ab Version 25): Stern gelesen, Durchgang nicht Foil → „Foil?“; Punkt gelesen, Durchgang
+    # „alle Karten Foil“ → „Kein Foil?“. Karten mit Hinweis werden nie zusammengefasst, der Nutzer klärt jede einzeln.
+    v25 = version(con) >= 25
+    trenner = e.get("fuss_trenner") or ""
+    hinweis = (("kein_foil" if trenner == "punkt" else None) if foil else ("foil" if trenner == "stern" else None)) \
+        if v25 else None
     kid, zusammen = None, False
-    if e.get("status") == "sicher" and e.get("scryfall_id"):
+    if e.get("status") == "sicher" and e.get("scryfall_id") and hinweis is None:
         z = con.execute(
             "SELECT id, anzahl FROM karte WHERE nutzer_id = ? AND kiste_id = ? AND quelle = 'scan' AND scryfall_id = ?"
             " AND COALESCE(sprache, '') = ? AND foil = ? AND zustand IS NULL AND status = 'sicher' AND geprueft = 0"
-            " AND anzahl < ? ORDER BY id LIMIT 1",
+            " AND anzahl < ?" + (" AND foil_hinweis IS NULL" if v25 else "") + " ORDER BY id LIMIT 1",
             (nutzer, kiste, e["scryfall_id"], e.get("sprache") or "", foil, ANZAHL_MAX)).fetchone()
         if z is not None:
             aendern(con, nutzer, QUELLE, "karte", z["id"], {"anzahl": z["anzahl"] + 1, **offen})
@@ -247,6 +253,9 @@ def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | Non
     if kid is None:
         felder = karte_felder(tasche, nutzer, None)
         felder.pop("tasche_id")
+        felder.pop("foil_hinweis", None)
+        if hinweis:
+            felder["foil_hinweis"] = hinweis
         if foil:
             felder["foil"] = 1
         kid = einfuegen(con, nutzer, QUELLE, "karte", {**felder, "kiste_id": kiste, "quelle": "scan", **offen})

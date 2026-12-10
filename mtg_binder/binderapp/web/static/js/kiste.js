@@ -120,7 +120,7 @@ async function optionenHolen() {
 // ---------- Filter ----------
 
 const leererFilter = () => ({ farbe: [], mw_von: null, mw_bis: null, seltenheit: [], typ: [], sprache: [],
-  foil: null, set: [], druck: [], anzahl_min: null, q: '', ort: [], quelle: [], doppel: null });
+  foil: null, set: [], druck: [], anzahl_min: null, q: '', ort: [], quelle: [], doppel: null, hinweis: null });
 const QUELLEN = ['scan', 'manabox', 'manuell'];
 
 function filterLesen(roh, optionen) {
@@ -145,6 +145,7 @@ function filterLesen(roh, optionen) {
   f.ort = liste('ort').filter((w) => /^[kbd][0-9]{1,9}$/.test(w));       // nur in der Sammlung wirksam
   f.quelle = liste('quelle', QUELLEN);
   f.doppel = o.doppel === 1 ? 1 : null;
+  f.hinweis = o.hinweis === 1 ? 1 : null;   // nur Karten mit offenem Foil-Hinweis
   return f;
 }
 
@@ -157,6 +158,7 @@ function filterParameter(f, sammlung = false) {
   if (f.mw_von !== null) p.set('mw_von', f.mw_von);
   if (f.mw_bis !== null) p.set('mw_bis', f.mw_bis);
   if (f.foil !== null) p.set('foil', f.foil);
+  if (f.hinweis === 1) p.set('hinweis', '1');
   if (f.anzahl_min !== null) p.set('anzahl_min', f.anzahl_min);
   if (f.q.trim()) p.set('q', f.q.trim());
   return p;
@@ -181,6 +183,7 @@ function aktiveFilter(s) {
   for (const w of f.typ) ergebnis.push({ name: 'typ', wert: w, text: text(o.typen, w) });
   for (const w of f.sprache) ergebnis.push({ name: 'sprache', wert: w, text: sprachName(w) });
   if (f.foil !== null) ergebnis.push({ name: 'foil', wert: String(f.foil), text: f.foil ? 'Nur Foil' : 'Kein Foil' });
+  if (f.hinweis === 1) ergebnis.push({ name: 'hinweis', wert: '1', text: 'Foil-Hinweis' });
   for (const w of f.set) ergebnis.push({ name: 'set', wert: w, text: `Set ${w.toUpperCase()}` });
   for (const w of f.druck) ergebnis.push({ name: 'druck', wert: w, text: text(o.drucke || [], w) });
   if (s.sammlung) {
@@ -254,6 +257,7 @@ function beschriftung(k) {
   if (k.seltenheit && o.seltenheit[k.seltenheit]) teile.push(o.seltenheit[k.seltenheit]);
   if (k.sprache) teile.push(sprachName(k.sprache));
   if (k.foil) teile.push('Foil');
+  if (k.foil_hinweis) teile.push(HINWEIS_TEXT[k.foil_hinweis]?.lang ?? '');
   if (k.markierung === 'unsicher') teile.push(k.geprueft ? 'Erkennung unsicher, von dir geprüft' : 'Erkennung unsicher');
   else if (k.markierung) teile.push(k.geprueft ? 'Druck unsicher, von dir geprüft' : 'Name sicher, Druck offen');
   if (k.ort?.text) teile.push(k.ort.text);
@@ -264,6 +268,17 @@ function beschriftung(k) {
 }
 
 /** Foil-Markierung: kleiner Stern neben dem Namen (Liste, Karteikasten). */
+const HINWEIS_TEXT = {
+  foil: { kurz: 'Foil?', lang: 'Erkennung: Stern in der Fußzeile gelesen – Foil?' },
+  kein_foil: { kurz: 'Kein Foil?', lang: 'Erkennung: Punkt in der Fußzeile gelesen – kein Foil?' },
+};
+
+/** Marke „Foil?“ / „Kein Foil?“: Hinweis der Erkennung, nie eine Entscheidung. */
+function hinweisHtml(k) {
+  const h = k.foil_hinweis ? HINWEIS_TEXT[k.foil_hinweis] : null;
+  return h ? `<span class="kiste-fhinweis" role="img" aria-label="${esc(h.lang)}" title="${esc(h.lang)}">${h.kurz}</span>` : '';
+}
+
 const fStern = (k) => (k.foil ? `<span class="kiste-fstern" role="img" aria-label="Foil" title="Foil">${SYM.stern}</span>` : '');
 
 const adresse = (k) => `${S.basis}/karte/${k.id}`;
@@ -299,7 +314,7 @@ function listeHtml(k, i) {
   return `<li><a class="kiste-zeile${gewaehlt(k)}" href="${adresse(k)}" data-karte="${k.id}" data-i="${i}"`
     + ` aria-label="${esc(beschriftung(k))}">`
     + `<span class="z-anz${k.anzahl > 1 ? ' z-mehr' : ''}">×${k.anzahl}</span>`
-    + `<span class="z-name"><span class="z-text">${esc(k.name)}</span>${fStern(k)}${abzeichen(k)}${doppelHtml(k)}${fachHtml(k)}</span>`
+    + `<span class="z-name"><span class="z-text">${esc(k.name)}</span>${fStern(k)}${hinweisHtml(k)}${abzeichen(k)}${doppelHtml(k)}${fachHtml(k)}</span>`
     + `<span class="z-mw"${mana ? ` title="${esc(mana.lang)}"` : ''}>${k.manawert == null ? '–' : esc(zahlText(k.manawert))}</span>`
     + '<span class="z-meta">'
     + `<span class="z-set">${esc(setText(k)) || '–'}</span>`
@@ -321,7 +336,7 @@ function rasterHtml(k, i) {
   const ort = ortZeile(k);
   return `<li><a class="kiste-kachel${k.bild ? '' : ' kiste-fehlt'}${gewaehlt(k)}" href="${adresse(k)}" data-karte="${k.id}" data-i="${i}"`
     + ` data-name="${esc(k.name)}" data-set="${esc(setText(k))}" aria-label="${esc(beschriftung(k))}">`
-    + bild + abzeichen(k)
+    + bild + abzeichen(k) + hinweisHtml(k)
     + (k.anzahl > 1 ? `<span class="kachel-anz">×${k.anzahl}</span>` : '')
     + (k.foil ? `<span class="kachel-foil" role="img" aria-label="Foil" title="Foil">${SYM.stern}</span>`
       + '<span class="kiste-schimmer" aria-hidden="true"></span>' : '')
@@ -340,8 +355,8 @@ function kastenHtml(k, i) {
     + ` data-f="${esc(k.farbgruppe ?? '')}" data-b="${esc(k.bild ?? '')}" aria-label="${esc(beschriftung(k))}">`
     + (S.sammlung
       ? `<span class="ks-name"><span class="ks-text"><span class="z-text">${esc(k.name)}</span>`
-        + `<span class="ks-ort">${esc(ort) || '–'}</span></span>${fStern(k)}${abzeichen(k)}${doppelHtml(k)}</span>`
-      : `<span class="ks-name"><span class="z-text">${esc(k.name)}</span>${fStern(k)}${abzeichen(k)}${fachHtml(k)}</span>`)
+        + `<span class="ks-ort">${esc(ort) || '–'}</span></span>${fStern(k)}${hinweisHtml(k)}${abzeichen(k)}${doppelHtml(k)}</span>`
+      : `<span class="ks-name"><span class="z-text">${esc(k.name)}</span>${fStern(k)}${hinweisHtml(k)}${abzeichen(k)}${fachHtml(k)}</span>`)
     + (mana ? `<span class="ks-mana" title="${esc(mana.lang)}"><span class="ks-k">${esc(mana.kurz)}</span><span class="ks-l">${esc(mana.lang)}</span></span>` : '')
     + (k.anzahl > 1 ? `<span class="ks-anz">×${k.anzahl}</span>` : '')
     + (k.foil ? '<span class="ks-foil">Foil</span>' : '')
@@ -391,6 +406,9 @@ function geruestHtml(s) {
   const sortierung = o.sortierungen.map((x) => `<option value="${x.wert}">${esc(x.text)}</option>`).join('');
   const gruppierung = '<option value="">Ohne Gruppierung</option>'
     + s.gruppierungen.map((x) => `<option value="${x.wert}">${esc(x.text)}</option>`).join('');
+  const fh = s.kopf.foil_hinweise;
+  const fhZahl = (fh?.foil ?? 0) + (fh?.kein_foil ?? 0);
+  const hinweisPille = fhZahl > 0 ? pille('hinweis', '1', `Foil-Hinweis (${fhZahl})`, false) : '';
   const ortPillen = s.sammlung ? s.kopf.orte.map((x) => pille('ort', x.wert,
     `${ortName(x)} · ${zahl(x.karten)}`, false)).join('') : '';
   const quellenPillen = s.sammlung ? s.kopf.quellen.map((x) => pille('quelle', x.wert,
@@ -475,7 +493,8 @@ function geruestHtml(s) {
         <div class="kiste-pillen">${o.typen.map((x) => pille('typ', x.wert, x.text, false)).join('')}</div></fieldset>
       ${sprachen ? `<fieldset class="kiste-gruppe"><legend class="etikett">Sprache</legend><div class="kiste-pillen">${sprachen}</div></fieldset>` : ''}
       ${w.foils ? `<fieldset class="kiste-gruppe"><legend class="etikett">Foil</legend><div class="kiste-pillen">
-        ${pille('foil', '1', 'Nur Foil', false)}${pille('foil', '0', 'Kein Foil', false)}</div></fieldset>` : ''}
+        ${pille('foil', '1', 'Nur Foil', false)}${pille('foil', '0', 'Kein Foil', false)}${hinweisPille}</div></fieldset>`
+        : (hinweisPille ? `<fieldset class="kiste-gruppe"><legend class="etikett">Foil</legend><div class="kiste-pillen">${hinweisPille}</div></fieldset>` : '')}
       ${druckPillen ? `<fieldset class="kiste-gruppe kiste-gruppe-breit"><legend class="etikett">Druck</legend>
         <div class="kiste-pillen">${druckPillen}</div></fieldset>` : ''}
       ${w.sets.length ? `<fieldset class="kiste-gruppe"><legend class="etikett">Set</legend>
@@ -596,7 +615,7 @@ function filterSync() {
   const f = s.filter;
   s.wurzel.querySelectorAll('.kiste-pille').forEach((b) => {
     const name = b.dataset.filter;
-    const an = name === 'foil' || name === 'doppel' ? String(f[name]) === b.dataset.wert : f[name].includes(b.dataset.wert);
+    const an = name === 'foil' || name === 'doppel' || name === 'hinweis' ? String(f[name]) === b.dataset.wert : f[name].includes(b.dataset.wert);
     b.setAttribute('aria-pressed', String(an));
   });
   s.wurzel.querySelectorAll('[data-mw]').forEach((sel) => { sel.value = f[sel.dataset.mw] === null ? '' : String(f[sel.dataset.mw]); });
@@ -1086,6 +1105,8 @@ function filterKlick(knopf) {
       f.foil = f.foil === Number(wert) ? null : Number(wert);
     } else if (name === 'doppel') {
       f.doppel = f.doppel === 1 ? null : 1;
+    } else if (name === 'hinweis') {
+      f.hinweis = f.hinweis === 1 ? null : 1;
     } else {
       const i = f[name].indexOf(wert);
       if (i >= 0) f[name].splice(i, 1);
@@ -1104,6 +1125,7 @@ function filterLoeschen(name, wert) {
     else if (name === 'manawert') { f.mw_von = null; f.mw_bis = null; }
     else if (name === 'foil') f.foil = null;
     else if (name === 'doppel') f.doppel = null;
+    else if (name === 'hinweis') f.hinweis = null;
     else if (name === 'anzahl_min') f.anzahl_min = null;
     else if (name === 'q') f.q = '';
     else f[name] = f[name].filter((w) => w !== wert);
@@ -1237,6 +1259,12 @@ function adminZeichnen() {
   const foil = neu('kiste-foilknopf', SYM.stern, 'Foil', 'Foil-Modus: Karten antippen, um Foil umzuschalten',
     () => foilModusUmschalten());
   foil.setAttribute('aria-pressed', String(Boolean(s.foilModus)));
+  const fh = s.kopf.foil_hinweise;
+  const fhZahl = (fh?.foil ?? 0) + (fh?.kein_foil ?? 0);
+  if (fhZahl > 0 && !s.sammlung) {
+    neu('kiste-hinweisknopf', SYM.stern, `Foil-Hinweise (${zahl(fhZahl)})`,
+      'Foil-Hinweise der Erkennung für die ganze Kiste übernehmen oder verwerfen', foilHinweiseOeffnen);
+  }
   if (s.sammlung) {
     neu('kiste-abzugknopf', SYM.abzug, 'Liste abziehen', 'Liste von der Sammlung abziehen', abziehenOeffnen);
     neu('kiste-ueberknopf', SYM.stapel, 'Überzählige', 'Überzählige Karten über einem Limit je Druck ansehen',
@@ -2013,6 +2041,7 @@ async function foilKlick(a) {
       if (neu) window.scrollTo(0, Math.max(0, neu.getBoundingClientRect().top + window.scrollY - oben));
     } else {
       k.foil = r.foil;
+      k.foil_hinweis = null;
       if (r.preis !== undefined) k.preis = r.preis;
       const li = a.closest('li');
       const vorlage = document.createElement('template');
@@ -2023,6 +2052,42 @@ async function foilKlick(a) {
     s.foilLaeuft = false;   // auch wenn das Neuladen scheitert, sonst hinge der Foil-Modus
   }
   hinweisZeigen(text, { schritt: r.schritt });
+}
+
+/** Alle Foil-Hinweise der Kiste auf einmal übernehmen oder verwerfen (ein Schritt, mit Rückgängig). */
+async function foilHinweiseOeffnen() {
+  const s = S;
+  const fh = s.kopf.foil_hinweise ?? {};
+  const inhalt = el('div');
+  const teile = [fh.foil ? `${karten(fh.foil)} mit Stern (Foil?)` : '',
+    fh.kein_foil ? `${karten(fh.kein_foil)} mit Punkt (Kein Foil?)` : ''].filter(Boolean);
+  inhalt.innerHTML = `<p class="dialog-text">${esc(teile.join(' und '))}. Übernehmen setzt Foil wie gelesen, Verwerfen`
+    + ' lässt Foil, wie es ist. Beides lässt sich rückgängig machen.</p>';
+  const d = dialog({ titel: 'Foil-Hinweise', klasse: 'dialog-klein', inhalt });
+  const knopf = (text, wert, klasse = 'knopf') => {
+    const b = el('button', klasse, text);
+    b.type = 'button';
+    b.addEventListener('click', () => d.schliessen(wert));
+    return b;
+  };
+  const abbrechen = knopf('Abbrechen', null);
+  d.fuss.append(abbrechen, knopf('Alle verwerfen', false), knopf('Alle übernehmen', true, 'knopf knopf-haupt'));
+  abbrechen.focus();
+  const annehmen = await d.fertig;
+  if (annehmen !== true && annehmen !== false) return;
+  if (S !== s) return;
+  let a;
+  try {
+    a = await senden(`/api/kiste/${s.id}/foil-hinweise`, { daten: { annehmen } });
+  } catch (f) {
+    if (S === s) hinweisZeigen(f.message, { art: 'fehler' });
+    return;
+  }
+  if (S !== s) return;
+  await neuAufbauen({ wahlBehalten: true });
+  hinweisZeigen(annehmen
+    ? `${karten(a.geklaert)} geklärt, bei ${zahl(a.foil_geaendert)} wurde Foil geändert.`
+    : `Foil-Hinweise an ${karten(a.geklaert)} verworfen, Foil bleibt, wie es war.`, { schritt: a.schritt });
 }
 
 // ---------- Karte hinzufügen ----------

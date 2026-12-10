@@ -317,10 +317,14 @@ def _verschieben(con, nutzer: int, k, ziel: int, *, schritt: str | None = None, 
     schritt = schritt or schritte.neuer_schritt()
     # gleiche Foil-Angabe fasst zusammen (Foil-Durchgänge seit Version 9, 04.11.2026); passt die Summe nicht mehr in
     # einen Posten, bleibt die Karte ein eigener
-    if k["status"] == "sicher" and not k["geprueft"] and k["scryfall_id"] and k["quelle"] == "scan":
+    # Karten mit Foil-Hinweis (ab Version 25) bleiben einzeln, bis der Nutzer ihn klärt
+    hinweis = "foil_hinweis" in k.keys()
+    if k["status"] == "sicher" and not k["geprueft"] and k["scryfall_id"] and k["quelle"] == "scan" \
+            and not (hinweis and k["foil_hinweis"]):
         z = con.execute(
             "SELECT id, anzahl FROM karte WHERE nutzer_id = ? AND kiste_id = ? AND quelle = 'scan' AND scryfall_id = ?"
             " AND COALESCE(sprache, '') = ? AND foil = ? AND zustand IS ? AND status = 'sicher' AND geprueft = 0"
+            + (" AND foil_hinweis IS NULL" if hinweis else "") +
             " AND id <> ? AND anzahl + ? <= ? ORDER BY id LIMIT 1",
             (nutzer, ziel, k["scryfall_id"], k["sprache"] or "", 1 if k["foil"] else 0, k["zustand"], k["id"],
              k["anzahl"], ANZAHL_MAX)).fetchone()

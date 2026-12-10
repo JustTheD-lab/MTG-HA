@@ -603,6 +603,14 @@ function abzeichen(art, geprueft) {
   e.setAttribute('aria-hidden', 'true');
   return e;
 }
+/** Abzeichen „Foil?“ / „Kein Foil?“: Hinweis der Erkennung (Stern oder Punkt in der Fußzeile gelesen), keine Entscheidung. */
+function foilHinweisBauen(hinweis) {
+  const lang = hinweis === 'foil' ? 'Erkennung: Stern in der Fußzeile gelesen – Foil?' : 'Erkennung: Punkt in der Fußzeile gelesen – kein Foil?';
+  const e = el('span', 'tisch-fhinweis', hinweis === 'foil' ? 'Foil?' : 'Kein Foil?');
+  e.title = lang;
+  e.setAttribute('aria-hidden', 'true');
+  return e;
+}
 function tascheBauen(t, seite, zeile, spalte, eifrig) {
   const k = t?.karte ?? null;
   const typ = k ? 'karte' : t?.inhalt === 'rueckseite' ? 'rueckseite' : t?.inhalt === 'leer' || !t ? 'leer' : 'unsicher';
@@ -632,7 +640,7 @@ function tascheBauen(t, seite, zeile, spalte, eifrig) {
     const zeichen = zeichenText(k);
     const ort = [k.set ? String(k.set).toUpperCase() : '', k.nummer ?? ''].filter(Boolean).join(' ');
     const menge = k.anzahl > 1 ? `${k.anzahl} Stück` : '';
-    knopf.setAttribute('aria-label', [k.name, ort, k.foil ? 'Foil' : '', menge, zeichen].filter(Boolean).join(', '));
+    knopf.setAttribute('aria-label', [k.name, ort, k.foil ? 'Foil' : '', k.foil_hinweis === 'foil' ? 'Hinweis: Stern gelesen, Foil?' : k.foil_hinweis === 'kein_foil' ? 'Hinweis: Punkt gelesen, kein Foil?' : '', menge, zeichen].filter(Boolean).join(', '));
     knopf.title = zeichen ? `${k.name} – ${zeichen}` : k.name;
     if (k.preis) knopf.setAttribute('aria-label', `${knopf.getAttribute('aria-label')}, ${preisText(k.preis)}`);
     knopf.append(bildBauen(t, k, eifrig));
@@ -645,6 +653,7 @@ function tascheBauen(t, seite, zeile, spalte, eifrig) {
       tasche.append(stern);
     }
     if (k.markierung === 'unsicher' || k.markierung === 'druck_offen') tasche.append(abzeichen(k.markierung, k.geprueft));
+    if (k.foil_hinweis) tasche.append(foilHinweisBauen(k.foil_hinweis));
     if (k.anzahl > 1) tasche.append(el('span', 'tisch-anzahl', `×${k.anzahl}`));
     return tasche;
   }

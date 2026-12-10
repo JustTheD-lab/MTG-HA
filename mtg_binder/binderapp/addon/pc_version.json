@@ -1,17 +1,17 @@
 {
- "version": "0.63.0",
+ "version": "0.64.0",
  "dateien": {
   "MTG-Binder-PC.zip": {
-   "sha256": "ceb638c95a33e241a102cace700f332ced0d6703f0f3fe450e4d32f73b660a2d",
-   "groesse": 1164681
+   "sha256": "c7dbae46b696186ffa348287356f09dd4f7cb8fadfda5ef1510207f5116c01b7",
+   "groesse": 1171786
   },
   "MTG-Binder-Erkennung.exe": {
-   "sha256": "86748b0b268e344e954f7e85f5ce8613434ac4fd124099cfbced9a2802309484",
-   "groesse": 23829692
+   "sha256": "02036c1e0e508d4c3208d503e16e3adffae9ddfde6d23002c975ac901368852f",
+   "groesse": 23828706
   },
   "MTG-Binder-Setup.exe": {
-   "sha256": "6d76259cf22cf9b50477e0e1e351950f0e058dbf4f9e924707645d832c818e4c",
-   "groesse": 11865297
+   "sha256": "493ac666300758633b64d8a9860f3655c7e61e7ed6ed42dd40d704a790307a2f",
+   "groesse": 11864940
   }
  },
  "anforderungen": {

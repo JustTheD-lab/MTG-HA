@@ -237,3 +237,12 @@
 .karte-kaufpreis { margin-top: 0.6rem; min-height: 44px; }
 .karte-kaufpreis[hidden], .karte-kaufpreis-meldung[hidden] { display: none; }
 .karte-kaufpreis-zurueck { min-height: 36px; padding: 4px 12px; margin-left: 4px; }
+
+/* Hinweis der Erkennung zu Foil */
+.karte-fhinweis {
+  display: inline-block; padding: 0 9px; border: 1px solid var(--messing); border-radius: 999px;
+  background: rgba(200, 160, 70, 0.16); color: var(--messing-hell); font-size: 0.82rem; font-weight: 600; line-height: 1.7;
+}
+.karte-fhinweis-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.karte-fhinweis-knoepfe[hidden], .karte-fhinweis-meldung[hidden] { display: none; }
+.karte-fhinweis-knopf { min-height: 44px; }

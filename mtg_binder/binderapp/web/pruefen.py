@@ -196,7 +196,15 @@ def _karte_dict(k) -> dict:
         "foil": bool(k["foil"]), "anzahl": k["anzahl"], "status": k["status"], "konfidenz": k["konfidenz"],
         "geprueft": bool(k["geprueft"]), "scryfall_id": k["scryfall_id"], "oracle_id": k["oracle_id"],
         "bild": k["bild"], "quelle": k["quelle"], "markierung": _markierung(k["status"]),
+        "foil_hinweis": k["foil_hinweis"] if "foil_hinweis" in k.keys() else None,   # Foil am Stern, ab Version 25
     }
+
+
+def _hinweis_geklaert(k, felder: dict) -> dict:
+    """Setzt der Nutzer Foil selbst, ist ein offener Foil-Hinweis (Foil am Stern, ab Version 25) geklärt."""
+    if "foil" in felder and "foil_hinweis" in k.keys() and k["foil_hinweis"]:
+        return {"foil_hinweis": None}
+    return {}
 
 
 def _karte_holen(con, nutzer: int, karte_id: int):
@@ -503,7 +511,7 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
         daten = await run_in_threadpool(katalog_lesen)
 
         def arbeit(con):
-            _karte_holen(con, h.nutzer, karte_id)
+            k = _karte_holen(con, h.nutzer, karte_id)
             schritt = _neuer_schritt()
             felder = {"scryfall_id": daten["scryfall_id"], "oracle_id": daten["oracle_id"], "name": daten["name"],
                       "set_code": daten["set_code"], "nummer": daten["nummer"], "bild": daten["bild"],
@@ -512,6 +520,7 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
                 felder["sprache"] = sprache
             if foil is not None:
                 felder["foil"] = int(foil)
+            felder.update(_hinweis_geklaert(k, felder))
             aendern(con, h.nutzer, QUELLE, "karte", karte_id, felder, schritt=schritt)
             # Kartendaten sind abgeleitet (Katalog) und haben keine Historie.
             kartendaten.schreiben(con, daten)
@@ -544,9 +553,10 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
             raise Fehler("Bitte mindestens eine Änderung angeben (Anzahl, Foil oder Sprache).")
 
         def arbeit(con):
-            _karte_holen(con, h.nutzer, karte_id)
+            k = _karte_holen(con, h.nutzer, karte_id)
             schritt = _neuer_schritt()
-            aendern(con, h.nutzer, QUELLE, "karte", karte_id, felder, schritt=schritt)
+            aendern(con, h.nutzer, QUELLE, "karte", karte_id, {**felder, **_hinweis_geklaert(k, felder)},
+                    schritt=schritt)
             return _mit_schritt(con, fall(con, karte_id=karte_id), schritt)
         return await schreiben(arbeit)
 

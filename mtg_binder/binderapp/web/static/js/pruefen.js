@@ -182,6 +182,11 @@ function fallDom(fall, opt) {
     const art = k ? (k.geprueft ? 'geprueft' : k.status) : 'unsicher';
     tafel.append(el('p', `pruef-status pruef-status-${art}`, `<span class="pruef-punkt" aria-hidden="true"></span>${esc(status)}`));
   }
+  if (k?.foil_hinweis) {   // Foil am Stern: der Foil-Knopf unter „Mehr“ klärt den Hinweis
+    const stern = k.foil_hinweis === 'foil';
+    tafel.append(el('p', 'pruef-fhinweis',
+      `<strong>${stern ? 'Foil?' : 'Kein Foil?'}</strong> ${stern ? 'Stern' : 'Punkt'} in der Fußzeile gelesen`));
+  }
   const adresse = ortAdresse(fall);
   tafel.append(el('p', 'pruef-ort',
     `<span class="etikett">Ort</span><span>${esc(ortText(fall.ort))}</span>`

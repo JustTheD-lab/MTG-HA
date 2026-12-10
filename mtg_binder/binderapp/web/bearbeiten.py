@@ -5,7 +5,12 @@
          Exemplar kommt zu einem passenden Posten am selben Ort (gleicher Druck, Sprache, Zustand, Quelle, Status,
          Prüfung, ohne ManaBox-Schlüssel) oder wird ein eigener Posten. `neu_laden`: Posten sind entstanden oder
          verschwunden, die Ansicht sollte neu laden.
+         Klärt auch den Foil-Hinweis der Erkennung (Foil am Stern, 10.12.2026): „Foil?“ mit {"foil": true}
+         annehmen, mit {"foil": false} verwerfen; „Kein Foil?“ umgekehrt. Der Hinweis ist danach leer.
     POST /api/seite/{id}/foil   {"foil": bool}      alle Karten der Seite (ganze Stapel), ein Schritt
+    POST /api/kiste/{id}/foil-hinweise  {"annehmen": bool}
+         Alle offenen Foil-Hinweise der Kiste klären, ein Schritt: annehmen setzt Foil nach dem Hinweis, sonst bleibt
+         Foil, wie es ist. → {"schritt", "geklaert", "foil_geaendert"}
     POST /api/tasche/{id}/verschieben  {"ziel": {"seite_id", "zeile", "spalte"}} oder {"ziel": {"binder_id"}}
          Karten der Tasche an eine andere Stelle (auch in einen anderen Binder; ohne Stelle: nächste freie
          Tasche). Ist das Ziel besetzt, wird getauscht. Inhalt und Foto-Ausschnitt wandern mit den Karten.
@@ -46,7 +51,7 @@ from binderapp.web.kistenschreiben import (ANZAHL_MAX, _ganzzahl, auswahl_ids, a
                                            verschieben as karten_verschieben)
 from binderapp.web.pruefen import SPRACHEN, _kennung
 
-__all__ = ["routen", "foil_umschalten", "seite_foil", "tasche_verschieben", "karte_einlegen", "tasche_leeren",
+__all__ = ["routen", "foil_umschalten", "seite_foil", "foil_hinweise_klaeren", "tasche_verschieben", "karte_einlegen", "tasche_leeren",
            "zurueckstellen", "zurueckgestellte", "zurueckgestellte_einlegen", "seite_loeschen"]
 
 GROSS = 2 ** 62
@@ -88,22 +93,31 @@ def _karten_in(con, tasche_id: int) -> list[int]:
 
 
 def foil_umschalten(con, nutzer: int, karte_id: int, foil: bool) -> dict:
+    """Ein Exemplar auf Foil oder nicht Foil setzen. Ein Foil-Hinweis der Erkennung (ab Version 25) ist damit geklärt
+    und wird geleert, auch wenn Foil schon stimmte („Kein Foil“ auf „Foil?“ bestätigt die Karte, wie sie ist)."""
     k = con.execute("SELECT * FROM karte WHERE id = ? AND nutzer_id = ?", (karte_id, nutzer)).fetchone()
     if k is None:
         raise Fehler("Karte nicht gefunden.", 404)
+    hinweis = "foil_hinweis" in k.keys()
     if bool(k["foil"]) == foil:
-        return {"schritt": None, "karte_id": karte_id, "foil": foil, "neu_laden": False,
+        schritt = None
+        if hinweis and k["foil_hinweis"]:
+            schritt = schritte.neuer_schritt()
+            schritte.aendern_genau(con, nutzer, "karte", karte_id, {"foil_hinweis": None}, schritt=schritt)
+        return {"schritt": schritt, "karte_id": karte_id, "foil": foil, "neu_laden": False,
                 "preis": werte.preise_fuer_karten(con, [karte_id]).get(karte_id)}
     schritt = schritte.neuer_schritt()
     ort = "tasche_id" if k["tasche_id"] is not None else "kiste_id" if k["kiste_id"] is not None else None
     partner = None
     if ort is not None:   # Spaltennamen aus fester Auswahl, Werte als Parameter
-        # Marken der Sortierregeln (ab Version 6) müssen gleich sein, sonst gingen sie beim Zusammenfassen verloren
+        # Marken der Sortierregeln (ab Version 6) müssen gleich sein, sonst gingen sie beim Zusammenfassen verloren;
+        # Posten mit offenem Foil-Hinweis (ab Version 25) nehmen nichts auf
         marken = [s for s in ("sortieren", "vorgemerkt_binder_id") if s in k.keys()]
         partner = con.execute(
             f"SELECT id, anzahl FROM karte WHERE nutzer_id = ? AND id != ? AND {ort} = ? AND scryfall_id IS ?"
             " AND sprache IS ? AND zustand IS ? AND quelle = ? AND status = ? AND geprueft = ? AND foil = ?"
-            " AND extern_id IS NULL" + "".join(f" AND {s} IS ?" for s in marken) + " ORDER BY id LIMIT 1",
+            " AND extern_id IS NULL" + "".join(f" AND {s} IS ?" for s in marken)
+            + (" AND foil_hinweis IS NULL" if hinweis else "") + " ORDER BY id LIMIT 1",
             (nutzer, karte_id, k[ort], k["scryfall_id"], k["sprache"], k["zustand"], k["quelle"], k["status"],
              k["geprueft"], int(foil), *(k[s] for s in marken))).fetchone()
         if partner is not None and partner["anzahl"] >= ANZAHL_MAX:
@@ -111,21 +125,24 @@ def foil_umschalten(con, nutzer: int, karte_id: int, foil: bool) -> dict:
     # Ein Scan-Foto zeigt auf seine Karte (ON DELETE SET NULL, ohne Historie): solche Karten nie wegfassen
     hat_foto = version(con) >= 5 and con.execute("SELECT 1 FROM scan_foto WHERE karte_id = ? LIMIT 1",
                                                  (karte_id,)).fetchone() is not None
+    leeren = {"foil_hinweis": None} if hinweis and k["foil_hinweis"] else {}
     if k["anzahl"] == 1 and (partner is None or k["extern_id"] is not None or hat_foto):
-        schritte.aendern_genau(con, nutzer, "karte", karte_id, {"foil": int(foil)}, schritt=schritt)
+        schritte.aendern_genau(con, nutzer, "karte", karte_id, {"foil": int(foil), **leeren}, schritt=schritt)
         ergebnis, neu_laden = karte_id, False
     else:
         if k["anzahl"] == 1:
             schritte.loeschen(con, nutzer, "karte", karte_id, schritt=schritt)
         else:
-            schritte.aendern_genau(con, nutzer, "karte", karte_id, {"anzahl": k["anzahl"] - 1}, schritt=schritt)
+            # Der Rest des Stapels: Der Hinweis ist mit dem Tippen geklärt, auch für ihn
+            schritte.aendern_genau(con, nutzer, "karte", karte_id, {"anzahl": k["anzahl"] - 1, **leeren},
+                                   schritt=schritt)
         if partner is not None:
             schritte.aendern_genau(con, nutzer, "karte", partner["id"], {"anzahl": partner["anzahl"] + 1},
                                    schritt=schritt)
             ergebnis = partner["id"]
         else:
             felder = {s: k[s] for s in k.keys() if s not in NICHT_KOPIEREN}
-            felder.update({"anzahl": 1, "foil": int(foil), "extern_id": None})
+            felder.update({"anzahl": 1, "foil": int(foil), "extern_id": None, **leeren})
             ergebnis = schritte.einfuegen(con, nutzer, "karte", felder, schritt=schritt)
         neu_laden = True
     return {"schritt": schritt, "karte_id": ergebnis, "foil": foil, "neu_laden": neu_laden,
@@ -133,14 +150,48 @@ def foil_umschalten(con, nutzer: int, karte_id: int, foil: bool) -> dict:
 
 
 def seite_foil(con, nutzer: int, seite_id: int, foil: bool) -> dict:
+    """„Ganze Seite Foil“: der Nutzer hat die Seite angesehen, offene Foil-Hinweise (ab Version 25) sind geklärt."""
     _seite_holen(con, nutzer, seite_id)
     schritt = schritte.neuer_schritt()
-    karten = con.execute("SELECT k.id FROM karte k JOIN tasche t ON t.id = k.tasche_id"
-                         " WHERE t.seite_id = ? AND k.nutzer_id = ? AND k.foil != ? ORDER BY k.id",
+    hinweis = version(con) >= 25
+    karten = con.execute("SELECT k.id, k.foil" + (", k.foil_hinweis" if hinweis else "") +
+                         " FROM karte k JOIN tasche t ON t.id = k.tasche_id WHERE t.seite_id = ? AND k.nutzer_id = ?"
+                         " AND (k.foil != ?" + (" OR k.foil_hinweis IS NOT NULL" if hinweis else "") + ") ORDER BY k.id",
                          (seite_id, nutzer, int(foil))).fetchall()
     for z in karten:
-        schritte.aendern_genau(con, nutzer, "karte", z["id"], {"foil": int(foil)}, schritt=schritt)
-    return {"schritt": schritt if karten else None, "geaendert": len(karten), "foil": foil}
+        felder = {"foil": int(foil)} if z["foil"] != int(foil) else {}
+        if hinweis and z["foil_hinweis"]:
+            felder["foil_hinweis"] = None
+        schritte.aendern_genau(con, nutzer, "karte", z["id"], felder, schritt=schritt)
+    geaendert = sum(1 for z in karten if z["foil"] != int(foil))
+    return {"schritt": schritt if karten else None, "geaendert": geaendert, "foil": foil}
+
+
+HINWEIS_MAX = 5000   # so viele Hinweise klärt ein Aufruf höchstens
+
+
+def foil_hinweise_klaeren(con, nutzer: int, kiste_id: int, annehmen: bool) -> dict:
+    """Alle offenen Foil-Hinweise einer Kiste auf einmal klären (Foil am Stern, ab Version 25), ein Schritt.
+    annehmen: „Foil?“ wird Foil, „Kein Foil?“ wird nicht Foil; sonst bleibt Foil, wie es ist. Der Hinweis ist danach
+    leer. Hinweis-Karten werden nie zusammengefasst, darum genügt es, Foil am Posten zu setzen."""
+    if version(con) < 25:
+        raise Fehler("Die Datenbank kennt noch keine Foil-Hinweise.", 409)
+    if con.execute("SELECT 1 FROM kiste WHERE id = ? AND nutzer_id = ?", (kiste_id, nutzer)).fetchone() is None:
+        raise Fehler("Kiste nicht gefunden.", 404)
+    karten = con.execute("SELECT id, foil, foil_hinweis FROM karte WHERE nutzer_id = ? AND kiste_id = ?"
+                         " AND foil_hinweis IS NOT NULL ORDER BY id LIMIT ?",
+                         (nutzer, kiste_id, HINWEIS_MAX)).fetchall()
+    schritt = schritte.neuer_schritt() if karten else None
+    foil_neu = 0
+    for z in karten:
+        felder = {"foil_hinweis": None}
+        if annehmen:
+            soll = 1 if z["foil_hinweis"] == "foil" else 0
+            if z["foil"] != soll:
+                felder["foil"] = soll
+                foil_neu += 1
+        schritte.aendern_genau(con, nutzer, "karte", z["id"], felder, schritt=schritt)
+    return {"schritt": schritt, "geklaert": len(karten), "foil_geaendert": foil_neu}
 
 
 # ---------------------------------------------------------------- Verschieben und Tauschen
@@ -402,6 +453,15 @@ def routen(h) -> list[Route]:
         return JSONResponse(await _ausfuehren(lambda con: foil_umschalten(con, h.nutzer, karte_id, foil)))
 
     @h.schreibend
+    async def kiste_foil_hinweise(request):
+        kiste_id = int(request.path_params["id"])
+        d = await h.json_daten(request)
+        if set(d) != {"annehmen"} or not isinstance(d["annehmen"], bool):
+            raise Fehler("Bitte nur „annehmen“ (true oder false) angeben.")
+        return JSONResponse(await _ausfuehren(
+            lambda con: foil_hinweise_klaeren(con, h.nutzer, kiste_id, d["annehmen"])))
+
+    @h.schreibend
     async def ganze_seite_foil(request):
         seite_id = int(request.path_params["id"])
         d = await h.json_daten(request)
@@ -484,6 +544,7 @@ def routen(h) -> list[Route]:
         Route("/tasche/{id:int}/leeren", leeren, methods=["POST"]),
         Route("/karte/{id:int}/foil", karte_foil, methods=["POST"]),
         Route("/seite/{id:int}/foil", ganze_seite_foil, methods=["POST"]),
+        Route("/kiste/{id:int}/foil-hinweise", kiste_foil_hinweise, methods=["POST"]),
         Route("/tasche/{id:int}/verschieben", verschieben, methods=["POST"]),
         Route("/seite/{id:int}/karte", einlegen, methods=["POST"]),
     ]

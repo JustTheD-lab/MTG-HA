@@ -262,6 +262,7 @@ function datenHtml(k) {
   }
   return `<dl class="karte-daten">
       ${feldHtml('Foil', k.foil ? 'ja' : 'nein')}
+      ${foilHinweisHtml(k)}
       ${feldHtml('Anzahl', esc(k.anzahl ?? 1))}
       ${kartendatenHtml(k)}
       ${importiert(k) && !gruende.length ? '' : feldHtml('Erkennung', esc(erkennung(k)), true)}
@@ -270,6 +271,37 @@ function datenHtml(k) {
       ${feldHtml('Lage', lage === null
         ? `<a href="#/deck/${Number(k.deck_id)}">${esc(`Deck ${k.deck_name ?? ''}`.trim())}</a>` : esc(lage), true)}
     </dl>`;
+}
+
+/** Hinweis der Erkennung zu Foil (Stern oder Punkt in der Fußzeile gelesen) mit den Knöpfen zum Klären (nur angemeldet). */
+function foilHinweisHtml(k) {
+  if (!k.foil_hinweis) return '';
+  const stern = k.foil_hinweis === 'foil';
+  const lang = stern ? 'Erkennung: Stern in der Fußzeile gelesen – Foil?' : 'Erkennung: Punkt in der Fußzeile gelesen – kein Foil?';
+  return feldHtml('Hinweis', `<span class="karte-fhinweis" title="${esc(lang)}">${stern ? 'Foil?' : 'Kein Foil?'}</span>
+    <span class="karte-neben">${stern ? 'Stern' : 'Punkt'} in der Fußzeile gelesen</span>
+    <span class="karte-fhinweis-knoepfe" hidden>
+      <button type="button" class="knopf karte-fhinweis-knopf" data-foil="1">Ist Foil</button>
+      <button type="button" class="knopf karte-fhinweis-knopf" data-foil="0">Kein Foil</button>
+    </span>
+    <span class="karte-neben karte-fhinweis-meldung" role="status" hidden></span>`, true);
+}
+
+/** Foil-Hinweis klären: „Ist Foil“ oder „Kein Foil“ (ein Schritt, leert den Hinweis); danach neu laden. */
+async function foilKlaeren(knopf, k, eintrag) {
+  const foil = knopf.dataset.foil === '1';
+  const box = knopf.closest('.karte-fhinweis-knoepfe');
+  box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  const meldung = box.parentElement.querySelector('.karte-fhinweis-meldung');
+  try {
+    await senden(`/api/karte/${k.id}/foil`, { daten: { foil } });
+  } catch (f) {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    meldung.textContent = f.message;
+    meldung.hidden = false;
+    return;
+  }
+  if (eintrag && offen === eintrag) await neuLaden(eintrag);
 }
 
 /** Prozent mit Vorzeichen und Richtung („+12,5 %“ grün, „−3,0 %“ rot); ohne Verlauf „–“. */
@@ -562,6 +594,7 @@ function aktionenZeigen(overlay) {
   if (anmeldenKnopf) anmeldenKnopf.hidden = an;
   const kaufKnopf = overlay.querySelector('.karte-kaufpreis');
   if (kaufKnopf) kaufKnopf.hidden = !an;
+  overlay.querySelectorAll('.karte-fhinweis-knoepfe').forEach((b) => { b.hidden = !an; });
 }
 
 /** Lädt die Karte neu und zeichnet sie ohne Animation (nach Änderungen im Dialog „Prüfen/Bearbeiten"). */
@@ -649,6 +682,7 @@ function verdrahten(overlay, k, eintrag = offen) {
     }
   });
   overlay.querySelector('.karte-kaufpreis')?.addEventListener('click', (e) => kaufpreisAendern(e.currentTarget, k, eintrag));
+  overlay.querySelectorAll('.karte-fhinweis-knopf').forEach((b) => b.addEventListener('click', () => foilKlaeren(b, k, eintrag)));
   overlay.querySelector('.karte-anmelden')?.addEventListener('click', async () => {
     if (await anmelden()) aktionenZeigen(overlay);
   });

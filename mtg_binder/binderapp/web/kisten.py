@@ -35,7 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from binderapp.db.datenbank import einfuegen, aendern, loeschen, version
+from binderapp.db.datenbank import einfuegen, aendern, foil_hinweise, loeschen, version
 from binderapp.db.erkennung import SCAN_MARKE, ZURUECK_MARKE
 from binderapp.db.seiten import EIGENE_FARBE
 from binderapp.preise import gewinn, werte
@@ -251,7 +251,7 @@ def gruppentext(gruppe: str, schluessel: str, extra) -> str:
 # ---------------------------------------------------------------------------------------------------
 # Anfrage lesen und prüfen
 
-SKALARE = ("sort", "richtung", "gruppe", "ab", "anzahl", "foil", "mw_von", "mw_bis", "anzahl_min", "q")
+SKALARE = ("sort", "richtung", "gruppe", "ab", "anzahl", "foil", "mw_von", "mw_bis", "anzahl_min", "q", "hinweis")
 LISTEN = ("farbe", "seltenheit", "typ", "sprache", "set", "druck")
 SAMMLUNG_SKALARE = ("doppel",)
 KISTEN_SKALARE = ("fach",)
@@ -446,6 +446,12 @@ def anfrage_lesen(query_params, kiste_id: int | None, nutzer: int, katalog=None)
             raise Fehler("„foil“ muss 0 oder 1 sein.")
         where.append("k.foil = ?")
         args.append(int(foil))
+    # Foil am Stern (ab Version 25): nur Karten mit offenem Foil-Hinweis
+    hinweis = _skalar(roh, "hinweis")
+    if hinweis is not None:
+        if hinweis != "1":
+            raise Fehler("„hinweis“ muss 1 sein.")
+        where.append("k.foil_hinweis IS NOT NULL")
     saetze = _liste(roh, "set", muster=SET_MUSTER, hinweis="Erwartet werden Set-Kürzel wie stx.")
     if saetze:
         where.append(f"{SATZ} IN ({','.join('?' * len(saetze))})")
@@ -622,6 +628,9 @@ def seite_lesen(con, a: Anfrage) -> dict:
             davor += g["posten"]
     ende = a.ab + len(zeilen)
     karten = [karte_dict(z, a.gruppe) for z in zeilen]
+    hinweise = foil_hinweise(con, [k["id"] for k in karten])   # Foil am Stern, ab Version 25
+    for k in karten:
+        k["foil_hinweis"] = hinweise.get(k["id"])
     preise = werte.preise_fuer_karten(con, [k["id"] for k in karten], art)   # ab Version 4, sonst leer
     for k in karten:
         k["preis"] = preise.get(k["id"])
@@ -838,6 +847,11 @@ def routen(h) -> list[Route]:
             faecher = einsortieren.faecher_lesen(con, h.nutzer, kiste_id)
             scan_eingang = einsortieren.aktiv(con) and k["extern_name"] == SCAN_MARKE
             umraeumbar = einsortieren.aktiv(con) and k["extern_name"] not in (SCAN_MARKE, ZURUECK_MARKE)
+            # Foil am Stern (ab Version 25): offene Hinweise je Art, für Filter und „Alle klären“
+            hinweise = dict(con.execute(
+                "SELECT foil_hinweis, COUNT(*) FROM karte WHERE nutzer_id = ? AND kiste_id = ?"
+                " AND foil_hinweis IS NOT NULL GROUP BY foil_hinweis", (h.nutzer, kiste_id)).fetchall()) \
+                if version(con) >= 25 else {}
         maximum = kopf["manawert_max"]
         return JSONResponse({
             "faecher": faecher,   # ab Version 6: Fächer der Kiste (Sortierregeln), sonst leer
@@ -847,6 +861,7 @@ def routen(h) -> list[Route]:
             "posten": kopf["posten"], "karten": kopf["karten"],
             "wert": wert,   # {"wert": Euro (Durchschnitt 7 Tage), "ohne_preis": Karten} oder None
             "gewinn": bilanz,   # preise/gewinn.py, ab Version 11 (sonst None)
+            "foil_hinweise": {"foil": hinweise.get("foil", 0), "kein_foil": hinweise.get("kein_foil", 0)},
             "werte": {
                 "sets": [dict(z) for z in saetze],
                 "sprachen": [dict(z) for z in sprachen],

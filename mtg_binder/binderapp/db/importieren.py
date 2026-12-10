@@ -334,7 +334,10 @@ def finde_foto(name: str) -> Path:
 
 def karte_felder(t: Tasche, nid: int, tid: int) -> dict:
     e = t.erk
+    # Foil am Stern (ab Version 25): Stern in der Fußzeile, Karte noch nicht Foil → Hinweis „Foil?“
+    hinweis = {"foil_hinweis": "foil"} if e.get("fuss_trenner") == "stern" else {}
     return {
+        **hinweis,
         "nutzer_id": nid,
         "tasche_id": tid,
         "scryfall_id": e["scryfall_id"],

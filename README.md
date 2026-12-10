@@ -85,6 +85,12 @@ bestimmten Sets stammen. So findet die App zuverlässiger den richtigen Druck. S
 Scan-Eingang, alle anderen warten in der Prüfansicht auf dich. Während du scannst, siehst du den Preis der letzten
 Karte und was der ganze Durchgang wert ist; dasselbe zeigt dir auch das Statistikfenster der PC-Erkennung.
 
+Foils erkennt die App am kleinen Stern in der Fußzeile, der bei Foil-Karten seit 2014 den Punkt zwischen Set-Kürzel
+und Sprache ersetzt. Sieht sie einen Stern an einer Karte, die nicht als Foil markiert ist, bekommt die Karte die
+Marke „Foil?“; liest sie in einem Foil-Durchgang einen Punkt, heißt die Marke „Kein Foil?“. Die App entscheidet
+dabei nichts selbst: Du bestätigst oder verwirfst den Hinweis mit einem Tippen in der Kartenansicht oder für eine
+ganze Kiste auf einmal, und auch das lässt sich rückgängig machen. Das gilt ebenso für Karten auf Binderseiten.
+
 ### Sortierregeln
 
 Mit Sortierregeln bestimmst du, welche Karte in welche Kiste gehört, zum Beispiel „alles ab 5 € in die Kiste

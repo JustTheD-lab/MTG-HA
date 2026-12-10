@@ -229,3 +229,9 @@ button.pruef-karte:focus-visible { outline: 2px solid var(--messing); outline-of
 .pruef-keine-hilfe { margin: 14px 0 0; color: var(--text-3); font-size: 0.9rem; }
 .pruef-keine-hilfe strong { color: var(--text-2); font-weight: 500; }
 
+
+/* Hinweis der Erkennung zu Foil (Foil am Stern), unter der Statuszeile */
+.pruef-fhinweis {
+  display: inline-block; margin: 0 0 10px; padding: 2px 10px; border: 1px solid var(--messing); border-radius: 10px;
+  background: rgba(200, 160, 70, 0.14); color: var(--messing-hell); font-size: 0.86rem;
+}

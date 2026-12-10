@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.64.0
+- **Foil am Stern.** Die Erkennung schaut sich jetzt das Zeichen zwischen Set-Kürzel und Sprache in der Fußzeile an:
+  Foils haben dort einen Stern, alle anderen Karten einen Punkt. Liest sie einen Stern an einer Karte, die nicht als
+  Foil markiert ist, bekommt die Karte die Marke „Foil?“. Ist ein Scan-Durchgang auf „Alle Karten Foil“ gestellt und
+  sie liest einen Punkt, heißt die Marke „Kein Foil?“. Die Karte wird trotzdem ganz normal einsortiert; du bestätigst
+  oder verwirfst den Hinweis mit „Ist Foil“ oder „Kein Foil“ in der Kartenansicht, im Foil-Modus der Kiste oder mit
+  dem Knopf „Foil-Hinweise“ für die ganze Kiste. Jede Kiste kann nach Karten mit Hinweis filtern; im Lesetisch und in
+  der Prüfansicht siehst du die Marke ebenfalls. Alles lässt sich rückgängig machen.
+- Gilt für neue Scans und neu erkannte Binderseiten. Karten mit offenem Hinweis werden nicht mit gleichen Karten
+  zusammengefasst, damit klar bleibt, welches Exemplar gemeint ist.
+- Die Datenbank bekommt eine neue Spalte (Version 25); das Add-on stellt sie beim Start selbst um. Die PC-Erkennung
+  muss dafür ebenfalls auf 0.64.0 aktualisiert werden.
+
 ## 0.63.0
 - **Das Dashboard lädt deutlich schneller.** Bisher rechnete es nach jeder Änderung an der Sammlung alle Werte und den
   ganzen Preisverlauf neu. Jetzt merkt es sich den Verlauf je Preistag und rechnet nur den neuesten Tag frisch; der

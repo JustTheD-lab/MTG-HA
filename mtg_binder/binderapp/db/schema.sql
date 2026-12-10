@@ -128,7 +128,9 @@ CREATE TABLE IF NOT EXISTS karte (
     herkunft_kiste_id  INTEGER REFERENCES kiste(id) ON DELETE SET NULL,
     -- ab Version 11 (ManaBox-Import in der App): Kaufpreis je Exemplar laut Quelle, damit ein Export ihn zurückgibt
     kaufpreis    REAL,
-    kaufpreis_waehrung TEXT
+    kaufpreis_waehrung TEXT,
+    -- ab Version 25 (Foil am Stern): Hinweis der Erkennung, bis der Nutzer ihn bestätigt oder verwirft
+    foil_hinweis TEXT CHECK (foil_hinweis IS NULL OR foil_hinweis IN ('foil', 'kein_foil'))
 );
 
 -- Kartendaten je Druck (ab Version 3), abgeleitet aus dem Scryfall-Katalog (binderapp.katalog),
@@ -555,4 +557,4 @@ CREATE INDEX IF NOT EXISTS i_umraeum_nutzer   ON umraeum_haken(nutzer_id);
 -- ab Version 23: Kaufliste
 CREATE INDEX IF NOT EXISTS i_kauf_produkt_cm  ON kauf_produkt(cardmarket_id);
 
-PRAGMA user_version = 24;
+PRAGMA user_version = 25;
