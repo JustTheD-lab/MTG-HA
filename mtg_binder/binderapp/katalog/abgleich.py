@@ -275,11 +275,51 @@ def _name_merken(kat, oracle: str | None, name: str | None, sprache: str) -> int
     return neu
 
 
+def hat_scan(objekt: dict) -> int:
+    """1, wenn Scryfall für den Druck einen fertigen Scan hat, sonst 0.
+
+    Im Add-on heißt `bild_vorhanden` darum „die PC-Erkennung kann das Vorschaubild machen“: Sie lädt das Bild eines
+    Drucks über seine Scryfall-ID selbst (`fern.scryfall_vorschauen`). Ohne das blieb jeder Druck, den erst der
+    Abgleich im Add-on brachte, ohne Bild, und die Karte zeigte das Bild eines anderen Drucks derselben Karte
+    (Fehler 12.12.2026: SLD 7213 Endless Sands mit dem Bild eines älteren Drucks). Vorschaubilder bei Scryfall
+    (`lowres`) zählen nicht: Ein einmal gemachtes Vorschaubild wird nie neu geladen."""
+    return 1 if objekt.get("image_status") == "highres_scan" else 0
+
+
+BILD_NACHTRAG = "bild_nachtrag"
+
+
+def bild_nachtrag_offen(pfad: Path) -> bool:
+    """Add-on: Steht der einmalige Nachtrag `bilder_nachtragen` für diesen Katalog noch aus?"""
+    if not Path(pfad).is_file():
+        return False
+    with closing(sqlite3.connect(f"{Path(pfad).resolve().as_uri()}?mode=ro", uri=True, timeout=30)) as kat:
+        return kat.execute("SELECT 1 FROM meta WHERE schluessel = ?", (BILD_NACHTRAG,)).fetchone() is None
+
+
+def bilder_nachtragen(kat) -> int:
+    """Add-on, einmal je Katalog (in der Transaktion des Aufrufers): Drucke, die der Abgleich vor 12.12.2026 ohne
+    Bild geschrieben hat, nach `hat_scan` nachtragen. Die Scryfall-Karten stehen gekürzt in `neuheit` (alle Drucke
+    seit der Saat). Gibt die Zahl der nachgetragenen Drucke zurück."""
+    ids = []
+    if hat_neuheit(kat):
+        for sid, text in kat.execute("SELECT n.scryfall_id, n.karte FROM neuheit n JOIN druck d USING (scryfall_id) "
+                                     "WHERE n.art = 'druck' AND d.bild_vorhanden = 0").fetchall():
+            try:
+                if hat_scan(json.loads(text)):
+                    ids.append(sid)
+            except (ValueError, AttributeError):
+                continue
+    kat.executemany("UPDATE druck SET bild_vorhanden = 1 WHERE scryfall_id = ?", [(i,) for i in ids])
+    kat.execute("INSERT OR REPLACE INTO meta (schluessel, wert) VALUES (?, '1')", (BILD_NACHTRAG,))
+    return len(ids)
+
+
 def schreiben(kat, drucke: list[dict], sprachdrucke: list[dict], bilder: Path | None = None) -> dict:
     """Schreibt neue und aufgefrischte Drucke in den Katalog (in der Transaktion des Aufrufers).
 
     `drucke`: Scryfall-Karten für die Tabelle `druck` (neu oder aufgefrischt), `sprachdrucke`: neue Karten für
-    `sprachdruck`. `bilder`: Ordner der lokalen Bilder (PC) für `bild_vorhanden`."""
+    `sprachdruck`. `bilder`: Ordner der lokalen Bilder (PC) für `bild_vorhanden`; ohne (Add-on) zählt `hat_scan`."""
     from binderapp.katalog import bilddatei
     zahl = {"drucke_neu": 0, "drucke_aufgefrischt": 0, "sprachdrucke_neu": 0, "saetze_neu": 0, "namen_neu": 0}
     sprachen_namen = set(NAMENSSPRACHEN)
@@ -300,7 +340,10 @@ def schreiben(kat, drucke: list[dict], sprachdrucke: list[dict], bilder: Path | 
             if erschienen and (satz[1] is None or erschienen < satz[1]):
                 satz[1] = erschienen
             kat.execute("UPDATE satz SET erschienen = ?, drucke = ? WHERE set_code = ?", (satz[1], satz[2], set_code))
-        bild = 1 if bilder is not None and bilddatei(objekt["id"], bilder) else (alt[0] if alt else 0)
+        if bilder is not None:   # PC: lokale Bilddatei
+            bild = 1 if bilddatei(objekt["id"], bilder) else (alt[0] if alt else 0)
+        else:                    # Add-on: fertiger Scan bei Scryfall (das Vorschaubild holt die PC-Erkennung)
+            bild = max(alt[0] if alt else 0, hat_scan(objekt))
         werte = _druck_zeile(objekt, satz[1] if satz else erschienen, bild)
         kat.execute(f"INSERT OR REPLACE INTO druck ({', '.join(SPALTEN_DRUCK)}) "
                     f"VALUES ({', '.join('?' for _ in SPALTEN_DRUCK)})", werte)
@@ -649,8 +692,8 @@ def kurz(zahl: dict) -> str:
 
 
 def nach_abgleich_app(datenbank: Path, katalog: Path) -> None:
-    """Im Add-on nach einem Abgleich: fehlende Kartendaten aus dem Katalog nachtragen und den Preisabruf anstoßen
-    (Cardmarket-Produkte neuer Drucke, Preise)."""
+    """Im Add-on nach einem Abgleich: fehlende Kartendaten aus dem Katalog nachtragen, Bilder auf den eigenen Druck
+    umstellen, sobald er einen Scan hat, und den Preisabruf anstoßen (Cardmarket-Produkte neuer Drucke, Preise)."""
     from binderapp.db.datenbank import schreiben as db_schreiben
     from binderapp.db.datenbank import verbinden, version
     from binderapp.katalog import kartendaten
@@ -660,6 +703,10 @@ def nach_abgleich_app(datenbank: Path, katalog: Path) -> None:
             if version(con) >= 3:
                 with closing(verbinden(katalog, nur_lesen=True)) as kat, db_schreiben(con):
                     kartendaten.uebernehmen(con, kat)
+                    zahl = kartendaten.bilder_auffrischen(con, kat)
+                if zahl["kartendaten"] or zahl["karten"]:
+                    log.info("Bilder auf den eigenen Druck umgestellt: %s Kartendaten, %s Karten",
+                             zahl["kartendaten"], zahl["karten"])
     zeitplan.anstossen()
 
 
@@ -677,6 +724,7 @@ class Katalogabgleich(threading.Thread):
         self.halt.set()
 
     def einmal(self) -> dict | None:
+        self._bilder_nachtragen()
         offen = regeln_offen(self.katalog)
         if not faellig(self.katalog) and not saat_offen(self.katalog):
             if offen:
@@ -701,6 +749,19 @@ class Katalogabgleich(threading.Thread):
             log.info("Kartentexte: %s von %s nachgeholt", zahl["texte_neu"], zahl["offen"])
         except Exception as fehler:
             log.warning("Kartentexte nachholen fehlgeschlagen: %s", fehler)
+
+    def _bilder_nachtragen(self) -> None:
+        """Einmal je Katalog: Drucke mit Scan nachtragen (`bilder_nachtragen`) und die Karten der App umstellen; ein
+        Fehler stört den Abgleich nicht, der nächste Blick versucht es wieder."""
+        try:
+            if not bild_nachtrag_offen(self.katalog):
+                return
+            zahl = _transaktion(self.katalog, bilder_nachtragen)
+            log.info("Katalog: %s Drucke mit Scan nachgetragen", zahl)
+            if self.datenbank is not None:
+                nach_abgleich_app(self.datenbank, self.katalog)
+        except Exception as fehler:
+            log.warning("Bilder nachtragen fehlgeschlagen: %s", fehler)
 
     def _regeln(self) -> None:
         """Regeldaten (Legalität, Game Changer, Tags) auffrischen; ein Fehler stört den Abgleich nicht."""

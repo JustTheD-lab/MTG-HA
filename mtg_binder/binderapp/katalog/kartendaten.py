@@ -467,3 +467,52 @@ def uebernehmen(app_con: sqlite3.Connection, kat: sqlite3.Connection, nur_fehlen
     app_con.executemany(einfuegen_sql(spalten), zeilen)
     ergebnis["geschrieben"] = len(zeilen)
     return ergebnis
+
+
+
+
+def bilder_auffrischen(app_con: sqlite3.Connection, kat: sqlite3.Connection) -> dict:
+    """Stellt das Bild auf den eigenen Druck um, sobald der Katalog für ihn ein Bild kennt (Fehler 12.12.2026).
+
+    `_bild` nimmt für einen Druck ohne Bild das Bild eines anderen Drucks derselben Karte; dieser Ersatz blieb an
+    `kartendaten.bild` und `karte.bild` hängen, auch wenn der eigene Druck später ein Bild bekam. Umgestellt wird nur,
+    wo der eigene Druck (Scryfall-ID der Karte in `druck`) jetzt ein Bild hat und das bisherige Bild fehlt oder ein
+    Druck mit derselben Oracle-ID ist; Sprachdrucke (ID nicht in `druck`) bleiben unverändert.
+
+    Läuft in der Transaktion des Aufrufers. `kartendaten` ist abgeleitet und hat keine Historie. `karte.bild` bekommt
+    eine Historienzeile mit Quelle „katalog“ ohne Schritt; `geaendert` bleibt, und Rückgängig übergeht `bild`
+    (`schritte.ABGELEITET`), damit frühere Schritte zurücknehmbar bleiben, und stellt mit dem alten Druck
+    auch das alte Bild her (`schritte.abgeleitet_vorher`). Gibt die Zahl der Änderungen zurück."""
+    from binderapp.db.datenbank import _protokoll
+    from binderapp.db.schritte import QUELLE_KATALOG
+
+    zahl = {"kartendaten": 0, "karten": 0}
+    merk: dict[tuple, bool] = {}
+
+    def umstellen(sid: str, bild: str | None) -> bool:
+        schluessel = (sid, bild)
+        if schluessel not in merk:
+            eigen = kat.execute("SELECT oracle_id, bild_vorhanden FROM druck WHERE scryfall_id = ?", (sid,)).fetchone()
+            ok = bool(eigen and eigen[1])
+            if ok and bild is not None:
+                alt = kat.execute("SELECT oracle_id FROM druck WHERE scryfall_id = ?", (bild,)).fetchone()
+                ok = bool(eigen[0]) and alt is not None and alt[0] == eigen[0]
+            merk[schluessel] = ok
+        return merk[schluessel]
+
+    if "bild" in {z[1] for z in app_con.execute("PRAGMA table_info(kartendaten)")}:
+        for sid, bild in app_con.execute("SELECT scryfall_id, bild FROM kartendaten "
+                                         "WHERE bild IS NULL OR bild <> scryfall_id").fetchall():
+            if sid and umstellen(sid, bild):
+                app_con.execute("UPDATE kartendaten SET bild = ?, geaendert = strftime('%Y-%m-%dT%H:%M:%S', 'now') "
+                                "WHERE scryfall_id = ?", (sid, sid))
+                zahl["kartendaten"] += 1
+    if "bild" in {z[1] for z in app_con.execute("PRAGMA table_info(karte)")}:
+        for kid, nutzer, sid, bild in app_con.execute(
+                "SELECT id, nutzer_id, scryfall_id, bild FROM karte WHERE scryfall_id IS NOT NULL AND scryfall_id <> '' "
+                "AND (bild IS NULL OR bild <> scryfall_id)").fetchall():
+            if umstellen(sid, bild):
+                app_con.execute("UPDATE karte SET bild = ? WHERE id = ?", (sid, kid))
+                _protokoll(app_con, nutzer, QUELLE_KATALOG, "karte", kid, "geaendert", {"bild": bild}, {"bild": sid})
+                zahl["karten"] += 1
+    return zahl

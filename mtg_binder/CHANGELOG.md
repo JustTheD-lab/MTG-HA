@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.64.1
+- **Neue Drucke zeigen ihr eigenes Bild.** Karten aus Drucken, die das Add-on erst über den täglichen Scryfall-Abgleich
+  kennengelernt hat, zeigten bisher oft das Bild eines anderen Drucks derselben Karte, zum Beispiel ein neues Secret
+  Lair mit dem Motiv einer älteren Ausgabe. Der Cardmarket-Link war dabei schon richtig. Jetzt zählt ein fertiger Scan
+  bei Scryfall als Bild. Beim ersten Durchlauf nach dem Update trägt das Add-on die betroffenen Drucke nach und stellt
+  die Karten in deiner Sammlung von selbst auf ihr eigenes Bild um; die PC-Erkennung lädt die neuen Vorschaubilder im
+  Leerlauf nach. Jede Umstellung steht in der Historie der Karte, und frühere Schritte lassen sich weiter rückgängig
+  machen.
+
 ## 0.64.0
 - **Foil am Stern.** Die Erkennung schaut sich jetzt das Zeichen zwischen Set-Kürzel und Sprache in der Fußzeile an:
   Foils haben dort einen Stern, alle anderen Karten einen Punkt. Liest sie einen Stern an einer Karte, die nicht als

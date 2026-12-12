@@ -26,6 +26,30 @@ QUELLEN = (QUELLE, QUELLE_REGEL, QUELLE_IMPORT)
 # deck: eigene Bracket-Einstufung (Commander-Bewertung, ab Version 24) ist ein Schritt mit Rückgängig.
 TABELLEN = ("karte", "tasche", "kiste", "scan_foto", "seite", "foto", "secret_kauf", "kauf_deck", "kauf_karte", "deck")
 KONFLIKT = "Das lässt sich nicht mehr zurücknehmen: Die Karten wurden inzwischen geändert."
+# Felder, die die App selbst aus dem Katalog ableitet und nachzieht (`kartendaten.bilder_auffrischen`): Eine
+# Abweichung ist kein Konflikt, Rückgängig stellt trotzdem den alten Wert her.
+ABGELEITET = frozenset({"bild"})
+QUELLE_KATALOG = "katalog"   # Historie: vom Katalog nachgezogenes Feld (kein Bedienschritt)
+
+
+def abgeleitet_vorher(con, tabelle: str, z) -> dict:
+    """Für Rückgängig einer Änderung (`z`: Historienzeile): abgeleitete Felder, die der Schritt nicht änderte und die
+    der Katalog seither nachgezogen hat, mit ihrem Wert zur Zeit des Schritts (die erste spätere Zeile mit Quelle
+    „katalog“). So kommt mit dem alten Druck auch sein altes Bild zurück."""
+    if tabelle != "karte":
+        return {}
+    alt = json.loads(z["alt"]) if z["alt"] else {}
+    aus = {}
+    for feld in ABGELEITET:
+        if feld in alt:
+            continue
+        for (text,) in con.execute("SELECT alt FROM historie WHERE tabelle = 'karte' AND datensatz = ? AND quelle = ? "
+                                   "AND id > ? ORDER BY id", (z["datensatz"], QUELLE_KATALOG, z["id"])):
+            vorher = json.loads(text) if text else {}
+            if feld in vorher:
+                aus[feld] = vorher[feld]
+                break
+    return aus
 MUSTER = re.compile(r"^[0-9a-f]{32}$")
 JETZT = "SELECT strftime('%Y-%m-%dT%H:%M:%S', 'now')"
 
@@ -126,8 +150,12 @@ def zuruecknehmen(con, nutzer: int, schritt: str) -> tuple[str, list]:
         if z["aktion"] == "geaendert":
             if aktuell is None or not alt or not neu or set(neu) - set(aktuell.keys()) or set(alt) - set(aktuell.keys()):
                 raise Fehler(KONFLIKT, 409)
-            if any(aktuell[k] != v for k, v in neu.items()):
+            if any(aktuell[k] != v for k, v in neu.items() if k not in ABGELEITET):
                 raise Fehler(KONFLIKT, 409)
+            nachgezogen = {k: v for k, v in abgeleitet_vorher(con, tabelle, z).items() if aktuell[k] != v}
+            if nachgezogen:
+                neu = {**neu, **{k: aktuell[k] for k in nachgezogen}}
+                alt = {**alt, **nachgezogen}
             try:
                 con.execute(f"UPDATE {tabelle} SET {', '.join(f'{k} = ?' for k in alt)} WHERE id = ?",
                             (*alt.values(), z["datensatz"]))
@@ -135,7 +163,8 @@ def zuruecknehmen(con, nutzer: int, schritt: str) -> tuple[str, list]:
                 raise Fehler(KONFLIKT, 409)
             _protokoll(con, nutzer, QUELLE, tabelle, z["datensatz"], "geaendert", neu, alt, neuer, schritt)
         elif z["aktion"] == "angelegt":
-            if aktuell is None or not neu or any(aktuell[k] != v for k, v in neu.items() if k in aktuell.keys()):
+            if aktuell is None or not neu or any(aktuell[k] != v for k, v in neu.items()
+                                                   if k in aktuell.keys() and k not in ABGELEITET):
                 raise Fehler(KONFLIKT, 409)
             loeschen(con, nutzer, tabelle, z["datensatz"], schritt=neuer, rueckgaengig_von=schritt)
         elif z["aktion"] == "geloescht":

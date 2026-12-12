@@ -53,6 +53,7 @@ from starlette.routing import Route
 
 from binderapp import katalog as katalog_paket
 from binderapp.db.datenbank import ANZAHL_MAX, aendern, einfuegen, loeschen, mit_scan_ausschnitt, version
+from binderapp.db.schritte import ABGELEITET, abgeleitet_vorher
 from binderapp.katalog import kartendaten, suche
 from binderapp.preise import zeitplan
 from binderapp.sortieren import einsortieren
@@ -364,13 +365,14 @@ def _zuruecknehmen(con, nutzer: int, alter_schritt: str, zeilen) -> str:
         if z["aktion"] == "geaendert":
             if aktuell is None or not alt or not neu or not set(alt) <= spalten or not set(neu) <= spalten:
                 raise Fehler(KONFLIKT, 409)
-            if any(aktuell[k] != v for k, v in neu.items()):
+            if any(aktuell[k] != v for k, v in neu.items() if k not in ABGELEITET):
                 raise Fehler(KONFLIKT, 409)
+            alt = {**alt, **abgeleitet_vorher(con, tabelle, z)}   # Bild zum alten Druck (vom Katalog nachgezogen)
             aendern(con, nutzer, QUELLE, tabelle, z["datensatz"], alt, **kennung)
         elif z["aktion"] == "angelegt":
             if aktuell is None or not neu or not set(neu) <= spalten:
                 raise Fehler(KONFLIKT, 409)
-            if any(aktuell[k] != v for k, v in neu.items()):
+            if any(aktuell[k] != v for k, v in neu.items() if k not in ABGELEITET):
                 raise Fehler(KONFLIKT, 409)
             loeschen(con, nutzer, QUELLE, tabelle, z["datensatz"], **kennung)
         elif z["aktion"] == "geloescht":
