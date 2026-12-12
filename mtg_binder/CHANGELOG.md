@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.64.2
+- **Bilder bei „Druck ändern“.** Wenn du in der Prüfansicht einen anderen Druck wählst, zeigen jetzt alle Kacheln ein
+  Bild. Bisher stand bei Drucken, für die das Add-on noch kein Vorschaubild hatte, nur „Kein Bild“; jetzt holt die
+  Kachel das Bild in diesem Fall direkt von Scryfall, so wie es die anderen Ansichten schon tun.
+
 ## 0.64.1
 - **Neue Drucke zeigen ihr eigenes Bild.** Karten aus Drucken, die das Add-on erst über den täglichen Scryfall-Abgleich
   kennengelernt hat, zeigten bisher oft das Bild eines anderen Drucks derselben Karte, zum Beispiel ein neues Secret

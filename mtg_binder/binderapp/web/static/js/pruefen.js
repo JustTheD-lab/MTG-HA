@@ -435,8 +435,11 @@ export async function druckWaehlen({
   let uhr = null;
 
   const jahr = (p) => String(p.erschienen || p.set_erschienen || '').slice(0, 4);
+  // Vorschaubild, sonst das lokale Scryfall-Bild (nur am PC), sonst direkt von Scryfall (im Add-on gibt es keine
+  // lokalen Bilder; Rückfall wie in den anderen Ansichten, Fehlermeldung des Nutzers 12.12.2026)
   const kachelBild = (p) => (p.vorschau ? bildUrl('scryfall', p.scryfall_id, 200)
-    : p.bild_vorhanden ? serverAdresse(`/api/pruefen/bild/${encodeURIComponent(p.scryfall_id)}`) : null);
+    : p.bild_vorhanden ? serverAdresse(`/api/pruefen/bild/${encodeURIComponent(p.scryfall_id)}`)
+      : scryfallBild(p.scryfall_id));
 
   function zeichneDrucke() {
     raster.replaceChildren(...drucke.slice(0, sichtbar).map((p) => {
@@ -459,8 +462,15 @@ export async function druckWaehlen({
         img.decoding = 'async';
         img.alt = '';
         img.src = url;
-        img.addEventListener('error', () => b.querySelector('.pruef-kachel-bild').replaceChildren(
-          flaeche(String(p.set_code).toUpperCase(), 'Kein Bild')), { once: true });
+        img.addEventListener('error', () => {
+          const direkt = scryfallBild(p.scryfall_id);
+          if (direkt && !img.dataset.direkt && img.src !== direkt) {
+            img.dataset.direkt = '1';   // noch kein Vorschaubild und kein lokales Bild: einmal direkt von Scryfall
+            img.src = direkt;
+            return;
+          }
+          b.querySelector('.pruef-kachel-bild').replaceChildren(flaeche(String(p.set_code).toUpperCase(), 'Kein Bild'));
+        });
         b.querySelector('.pruef-kachel-bild').append(img);
       }
       return b;
