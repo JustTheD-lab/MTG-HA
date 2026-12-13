@@ -1235,7 +1235,7 @@ function balken(gruppen, farbig) {
 // ---------- Umbenennen und Löschen ----------
 
 /** Schreibende Knöpfe, nur angemeldet. In der Kiste: Auswählen, Liste importieren, Karte hinzufügen, Umbenennen,
-    Löschen (wenn leer). In der Sammlung: Auswählen, Liste abziehen und Überzählige. */
+    Löschen (wenn leer). In der Sammlung: Auswählen, Liste abziehen, Überzählige und Nur Proxys. */
 function adminZeichnen() {
   const s = S;
   const box = s.wurzel.querySelector('.kiste-admin');
@@ -1269,6 +1269,8 @@ function adminZeichnen() {
     neu('kiste-abzugknopf', SYM.abzug, 'Liste abziehen', 'Liste von der Sammlung abziehen', abziehenOeffnen);
     neu('kiste-ueberknopf', SYM.stapel, 'Überzählige', 'Überzählige Karten über einem Limit je Druck ansehen',
       ueberzaehligeOeffnen);
+    neu('kiste-proxysknopf', SYM.kopie, 'Nur Proxys', 'Karten, die in Decks nur als Proxy stecken und dir fehlen',
+      proxysOeffnen);
     neu('kiste-umraeumknopf', SYM.faecher, 'Umräumen', 'Karten aller Kisten nach den heutigen Sortierregeln umräumen',
       umraeumenOeffnen);
     return;
@@ -2140,6 +2142,18 @@ async function ueberzaehligeOeffnen() {
     await oeffnen();
   } catch (f) {
     if (S === s) hinweisZeigen(f.message || 'Die Liste der Überzähligen ließ sich nicht laden.', { art: 'fehler' });
+  }
+}
+
+// ---------- Nur Proxys (13.12.2026, nur lesend, eigene Datei) ----------
+
+async function proxysOeffnen() {
+  const s = S;
+  try {
+    const { oeffnen } = await import('./proxys.js');
+    await oeffnen();
+  } catch (f) {
+    if (S === s) hinweisZeigen(f.message || 'Die Liste der Proxys ließ sich nicht laden.', { art: 'fehler' });
   }
 }
 

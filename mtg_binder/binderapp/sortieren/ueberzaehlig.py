@@ -18,6 +18,9 @@ from binderapp.preise import werte
 from binderapp.sortieren.regeln import LIMIT_MAX
 
 LIMIT_STANDARD = 4
+# Sortierung der Liste (13.12.2026, Wunsch des Nutzers): Wert der Überzähligen, Einzelpreis oder Name
+SORTIERUNGEN = ("wert", "preis", "name")
+SORTIERUNG = "wert"
 ORT_DA = "(k.kiste_id IS NOT NULL OR k.tasche_id IS NOT NULL OR k.deck_id IS NOT NULL)"
 STANDARDLAND = "(instr(COALESCE(kd.typzeile, ''), 'Basic') = 1)"
 
@@ -62,11 +65,30 @@ def limit_lesen(roh) -> int:
     return n
 
 
+def sortierung_lesen(roh) -> str:
+    if roh is None or roh == "":
+        return SORTIERUNG
+    if roh not in SORTIERUNGEN:
+        raise Fehler("Unbekannte Sortierung.")
+    return roh
+
+
+def sortieren(karten: list[dict], sortierung: str = SORTIERUNG) -> None:
+    """Sortiert die Zeilen an Ort und Stelle: „wert“ und „preis“ absteigend (ohne Preis zuletzt), „name“ aufsteigend.
+    Gleichstand immer nach Name, Set, Foil."""
+    def name(e):
+        return (e["name"].lower(), e["set"], e["foil"])
+    if sortierung == "name":
+        karten.sort(key=name)
+    else:
+        karten.sort(key=lambda e: (e[sortierung] is None, -(e[sortierung] or 0), *name(e)))
+
+
 def liste(con, nutzer: int, limit: int = LIMIT_STANDARD, *, mit_laendern: bool = False,
-          preisart: str | None = None) -> dict:
+          preisart: str | None = None, sortierung: str = SORTIERUNG) -> dict:
     """{"limit", "preisart", "preisart_name", "tag", "karten": [...], "drucke", "anzahl", "wert", "ohne_preis"}.
     Jede Zeile: scryfall_id, karte_id, name, set, nummer, foil, gesamt, ueber, preis, wert, orte [{art, name, anzahl}].
-    Sortiert nach Wert, dann Name."""
+    Sortiert nach `sortierung` (Wert, Einzelpreis oder Name)."""
     preisart = werte.aufloesen(con, preisart, nutzer)
     tag = werte.neuester_tag(con)
     sql = SQL_GRUPPEN.format(preis=werte.preis_ausdruck(preisart), ort=ORT_DA,
@@ -89,8 +111,9 @@ def liste(con, nutzer: int, limit: int = LIMIT_STANDARD, *, mit_laendern: bool =
             e = nach_druck.get((o["scryfall_id"], bool(o["foil"])))
             if e is not None:
                 e["orte"].append({"art": o["art"], "name": o["ort"], "anzahl": o["anzahl"]})
-    karten.sort(key=lambda e: (-(e["wert"] or 0), e["name"].lower(), e["set"], e["foil"]))
-    return {"limit": limit, "preisart": preisart, "preisart_name": werte.NAMEN[preisart], "tag": tag,
+    sortieren(karten, sortierung)
+    return {"limit": limit, "sortierung": sortierung, "preisart": preisart, "preisart_name": werte.NAMEN[preisart],
+            "tag": tag,
             "mit_laendern": mit_laendern, "karten": karten, "drucke": len(karten),
             "anzahl": sum(e["ueber"] for e in karten),
             "wert": round(sum(e["wert"] or 0 for e in karten), 2),

@@ -73,7 +73,9 @@ die App selbst, ohne Internet; nur Ausgefallenes wie `otag:` fragt sie bei Scryf
 deiner Sammlung ab. Tippst du eine Karte an, steht neben Preis und Daten auch ihr englischer Kartentext, bei
 doppelseitigen Karten für jede Seite. In der Set-Übersicht siehst du, wie vollständig jedes Set ist und welche Karten dir noch fehlen, auf
 Wunsch gleich mit Preis und als Liste zum Kopieren. Karten, von denen du mehr besitzt, als du brauchst, findest du
-unter „Überzählige“ und kannst sie als Verkaufsliste herausgeben. Eine bestehende Sammlung aus ManaBox übernimmst du
+unter „Überzählige“, sortiert nach Wert, Einzelpreis oder Name, und kannst sie als Verkaufsliste herausgeben. Unter
+„Nur Proxys“ siehst du, welche Karten in deinen Decks bisher nur als Proxy stecken, weil du kein echtes Exemplar
+davon hast, samt Preis und als Liste zum Kopieren. Eine bestehende Sammlung aus ManaBox übernimmst du
 einfach per CSV-Import.
 
 ### Bulk-Scan

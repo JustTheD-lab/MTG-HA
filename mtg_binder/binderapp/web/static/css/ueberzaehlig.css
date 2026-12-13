@@ -1,4 +1,5 @@
-/* Überzählige Karten (Dialog aus der Gesamtsammlung, js/ueberzaehlig.js). Klassen mit Vorsatz ueber-. */
+/* Überzählige Karten (Dialog aus der Gesamtsammlung, js/ueberzaehlig.js). Klassen mit Vorsatz ueber-.
+   Der Dialog „Nur Proxys“ (js/proxys.js) nutzt dieselben Klassen, dazu proxys-. */
 
 @media (min-width: 700px) {
   .dialog.ueber-dialog { width: min(900px, calc(100vw - 32px)); height: min(860px, calc(100dvh - 32px)); }
@@ -7,6 +8,7 @@
 .ueber-wahl { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; }
 .ueber-limit { display: grid; gap: 4px; font-size: 0.84rem; color: var(--text-2); }
 .ueber-limit-feld { width: 7em; min-height: 44px; }
+.ueber-sortierung { min-height: 44px; }
 .ueber-laender { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .ueber-erkl { margin: 0; font-size: 0.84rem; color: var(--text-3); }
 .ueber-summe { margin: 0; font-variant-numeric: tabular-nums; }
@@ -25,3 +27,5 @@
 .ueber-druck { font-size: 0.8rem; color: var(--text-3); overflow-wrap: anywhere; }
 .ueber-wert { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
 .ueber-wert small { font-size: 0.74rem; color: var(--text-3); }
+.proxys-hinweis { font-size: 0.74rem; font-weight: 500; color: var(--text-3); margin-left: 4px; }
+.proxys-deck { color: inherit; }

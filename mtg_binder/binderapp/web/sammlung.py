@@ -5,8 +5,10 @@
                                  die Orte (Kisten und Binder) für Filter und Gruppen
     GET /api/sammlung/karten?…   wie /api/kiste/{id}/karten, zusätzlich ort=k12,b3 · quelle=scan,manabox,manuell
                                  · doppel=1 und die Gruppen „ort“ und „quelle“; jede Karte mit Ort, Quelle, Doppel
-    GET /api/sammlung/ueberzaehlig?limit=4&laender=1&format=csv|text
+    GET /api/sammlung/ueberzaehlig?limit=4&laender=1&sortierung=wert|preis|name&format=csv|text
                                  Überzählige je Druck über dem Limit mit Wert (Paket 4, sortieren/ueberzaehlig.py)
+    GET /api/sammlung/proxys?sortierung=wert|preis|name&format=csv|text
+                                 Karten mit Proxy-Haken in Decks, von denen kein echtes Exemplar da ist (decks/proxys.py)
 
 Zählweise (Antwort des Nutzers, 28.10.2026): Binder und Kisten zusammen, die Quellen getrennt ausgewiesen,
 mögliche Doppel (gleicher Druck, Sprache und Foil in einer Kiste und in einem Binder) nur gekennzeichnet,
@@ -21,6 +23,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from binderapp.db.seiten import Fehler
+from binderapp.decks import proxys as px
 from binderapp.preise import gewinn, werte
 from binderapp.sortieren import ueberzaehlig as ue
 from binderapp.web import kisten as k_
@@ -139,6 +142,7 @@ def routen(h) -> list[Route]:
     def ueberzaehlige(request):
         q = request.query_params
         limit = ue.limit_lesen(q.get("limit"))
+        sortierung = ue.sortierung_lesen(q.get("sortierung"))
         format_ = q.get("format") or "json"
         if format_ not in ("json", "csv", "text"):
             raise Fehler("Unbekanntes Format.")
@@ -146,7 +150,7 @@ def routen(h) -> list[Route]:
             con.execute("BEGIN")
             k_._ab_version_3(con, 404)
             k_._ab_version_8(con)
-            d = ue.liste(con, h.nutzer, limit, mit_laendern=q.get("laender") == "1")
+            d = ue.liste(con, h.nutzer, limit, mit_laendern=q.get("laender") == "1", sortierung=sortierung)
         if format_ == "csv":
             return Response(ue.als_csv(d), media_type="text/csv; charset=utf-8",
                             headers={"Content-Disposition": f'attachment; filename="ueberzaehlige-{limit}.csv"'})
@@ -154,8 +158,28 @@ def routen(h) -> list[Route]:
             return Response(ue.als_text(d), media_type="text/plain; charset=utf-8")
         return JSONResponse({**d, "text": ue.als_text(d)})
 
+    @k_._lesen
+    def nur_proxys(request):
+        q = request.query_params
+        sortierung = ue.sortierung_lesen(q.get("sortierung"))
+        format_ = q.get("format") or "json"
+        if format_ not in ("json", "csv", "text"):
+            raise Fehler("Unbekanntes Format.")
+        with closing(h.db()) as con:
+            con.execute("BEGIN")
+            k_._ab_version_3(con, 404)
+            k_._ab_version_8(con)
+            d = px.liste(con, h.nutzer, sortierung=sortierung)
+        if format_ == "csv":
+            return Response(px.als_csv(d), media_type="text/csv; charset=utf-8",
+                            headers={"Content-Disposition": 'attachment; filename="nur-proxys.csv"'})
+        if format_ == "text":
+            return Response(px.als_text(d), media_type="text/plain; charset=utf-8")
+        return JSONResponse({**d, "text": px.als_text(d)})
+
     return [
         Route("/sammlung", kopf),
+        Route("/sammlung/proxys", nur_proxys),
         Route("/sammlung/ueberzaehlig", ueberzaehlige),
         Route("/sammlung/karten", karten),
     ]

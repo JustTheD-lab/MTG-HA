@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.65.0
+- **Nur Proxys.** In der Gesamtsammlung gibt es neben „Überzählige“ den neuen Knopf „Nur Proxys“. Er zeigt dir alle
+  Karten, die in einem deiner Decks als Proxy markiert sind und von denen du kein echtes Exemplar besitzt, egal in
+  welchem Druck. Zu jeder Karte siehst du, in welchen Decks sie steckt, was sie einzeln kostet und was alle Proxys
+  zusammen wert sind. Die Liste lässt sich nach Wert, Einzelpreis oder Name sortieren, als Wunschliste kopieren oder
+  als CSV herunterladen.
+- **Überzählige sortieren.** Die Liste „Überzählige“ lässt sich jetzt nach dem Wert der überzähligen Exemplare, nach
+  dem Einzelpreis oder nach dem Namen sortieren. Mit dem Limit 1 siehst du so alle doppelten Karten, die teuersten
+  zuerst. Die kopierte Liste und die CSV-Datei folgen derselben Sortierung.
+
 ## 0.64.2
 - **Bilder bei „Druck ändern“.** Wenn du in der Prüfansicht einen anderen Druck wählst, zeigen jetzt alle Kacheln ein
   Bild. Bisher stand bei Drucken, für die das Add-on noch kein Vorschaubild hatte, nur „Kein Bild“; jetzt holt die

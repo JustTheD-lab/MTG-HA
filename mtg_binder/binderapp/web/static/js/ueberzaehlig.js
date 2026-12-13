@@ -5,12 +5,14 @@
 //
 // Zählweise (sortieren/ueberzaehlig.py): je Druck, Foil getrennt, Sprache nicht; Binder, Kisten und Decks zählen.
 // Standardländer nur auf Wunsch. Text zum Kopieren („2 Name (SET) 123 *F*“) und CSV zum Herunterladen.
+// Sortierung wählbar (13.12.2026): Wert der Überzähligen, Einzelpreis oder Name; gilt auch für Text und CSV.
 
 import { adresse, esc, euro, holen, vorliebe } from './gemeinsam.js';
 import { dialog } from './dialog.js';
 
 const zahl = (n) => Number(n ?? 0).toLocaleString('de-DE');
 const ORTART = { kiste: 'Kiste', deck: 'Deck', binder: 'Binder' };
+const SORTIERUNGEN = { wert: 'Wert der Überzähligen', preis: 'Einzelpreis', name: 'Name' };
 
 function el(tag, klasse = '', html = '') {
   const e = document.createElement(tag);
@@ -25,11 +27,16 @@ function limitAusVorliebe() {
 }
 
 export function oeffnen() {
-  const z = { limit: limitAusVorliebe(), laender: vorliebe('ueberzaehlig.laender') === '1', d: null, nr: 0 };
+  const gemerkt = vorliebe('ueberzaehlig.sortierung');
+  const z = { limit: limitAusVorliebe(), laender: vorliebe('ueberzaehlig.laender') === '1',
+    sortierung: SORTIERUNGEN[gemerkt] ? gemerkt : 'wert', d: null, nr: 0 };
   const wurzel = el('div', 'ueber', `
     <div class="ueber-wahl">
       <label class="ueber-limit"><span>Limit je Druck</span>
         <input class="feld ueber-limit-feld" type="number" min="1" max="999" step="1" inputmode="numeric"></label>
+      <label class="ueber-limit"><span>Sortieren nach</span>
+        <select class="feld ueber-sortierung">${Object.entries(SORTIERUNGEN)
+          .map(([w, t]) => `<option value="${w}">${esc(t)}</option>`).join('')}</select></label>
       <label class="ueber-laender"><input type="checkbox" class="ueber-laender-feld"> Standardländer mitzählen</label>
     </div>
     <p class="ueber-erkl">Gezählt wird je Druck, Foil getrennt, Sprache nicht; Binder, Kisten und Decks zählen mit.
@@ -45,6 +52,7 @@ export function oeffnen() {
   const d = dialog({ titel: 'Überzählige Karten', klasse: 'ueber-dialog', voll: true, inhalt: wurzel });
   const feld = wurzel.querySelector('.ueber-limit-feld');
   const laender = wurzel.querySelector('.ueber-laender-feld');
+  const sortierung = wurzel.querySelector('.ueber-sortierung');
   const meldung = wurzel.querySelector('.ueber-meldung');
   const summe = wurzel.querySelector('.ueber-summe');
   const liste = wurzel.querySelector('.ueber-liste');
@@ -53,12 +61,13 @@ export function oeffnen() {
   const kopieren = wurzel.querySelector('.ueber-kopieren');
   feld.value = String(z.limit);
   laender.checked = z.laender;
+  sortierung.value = z.sortierung;
   const zu = el('button', 'knopf', 'Schließen');
   zu.type = 'button';
   zu.addEventListener('click', () => d.schliessen(undefined));
   d.fuss.append(zu);
 
-  const abfrage = () => `limit=${z.limit}${z.laender ? '&laender=1' : ''}`;
+  const abfrage = () => `limit=${z.limit}${z.laender ? '&laender=1' : ''}&sortierung=${z.sortierung}`;
 
   async function laden() {
     const nr = ++z.nr;
@@ -108,6 +117,11 @@ export function oeffnen() {
   laender.addEventListener('change', () => {
     z.laender = laender.checked;
     vorliebe('ueberzaehlig.laender', z.laender ? '1' : '0');
+    laden();
+  });
+  sortierung.addEventListener('change', () => {
+    z.sortierung = SORTIERUNGEN[sortierung.value] ? sortierung.value : 'wert';
+    vorliebe('ueberzaehlig.sortierung', z.sortierung);
     laden();
   });
   kopieren.addEventListener('click', async () => {
