@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.66.0
+- **Secret Lair: Drops wieder richtig getrennt.** MTG Wiki lässt die Abfrage, über die das Add-on bisher Namen und
+  Verkaufstage der Drops gelesen hat, nicht mehr durch. Ohne diese Angaben hat das Add-on neue Drops nur nach Tag und
+  fortlaufender Sammlernummer zusammengefasst, und so wurden beim „Marvel: Doomsdrop“ die Drops „Bound by Fate“ und
+  „The Will of Doom“ zu einem. Jetzt liest das Add-on das Wiki auf einem anderen Weg und gleicht nach dem Update sofort
+  neu ab, sodass alle drei Drops des Doomsdrops wieder einzeln mit Namen erscheinen. Auch ein Tippfehler im Wiki, durch
+  den eine Karte sonst als eigener Drop dastünde, schadet nicht mehr.
+
 ## 0.65.0
 - **Nur Proxys.** In der Gesamtsammlung gibt es neben „Überzählige“ den neuen Knopf „Nur Proxys“. Er zeigt dir alle
   Karten, die in einem deiner Decks als Proxy markiert sind und von denen du kein echtes Exemplar besitzt, egal in

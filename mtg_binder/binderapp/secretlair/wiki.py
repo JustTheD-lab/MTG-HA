@@ -37,7 +37,7 @@ UNBRAUCHBAR = re.compile(r"missing card|bonus cards|promos|unnamed", re.IGNORECA
 MONATE = {m: i for i, m in enumerate(("January", "February", "March", "April", "May", "June", "July", "August",
                                        "September", "October", "November", "December"), 1)}
 NAMENSZEILE = re.compile(r"^\|\s*(?:rowspan=\"?\d+\"?\s*\|)?\s*''(.+?)''\s*$")
-NUMMER_KARTE = re.compile(r"SLD\|#=(\d{1,5})\b")
+KARTE_SLD = re.compile(r"\{\{card\|[^{}]*\|SLD\b", re.IGNORECASE)
 ZAHLZELLE = re.compile(r"^\|\s*\d{1,5}\s*$")
 
 
@@ -142,9 +142,10 @@ def superdrop(text: str) -> tuple[str | None, dict[int, str]]:
 
     Drop-Namen stehen kursiv in einer eigenen Zeile (ältere Seiten) oder schlicht als erste Zelle einer Tabellenzeile,
     auf die eine Zelle mit der Sammlernummer folgt (Dune-Superdrop, 30.11.2026). Eine Zelle mit mehreren Drops
-    (Bonuskarten des ganzen Superdrops) ordnet keine Nummer zu. Eine Karte zählt nur, wenn ihre Nummer in derselben
-    Tabellenzeile als eigene Zelle steht: Beispiele im Fließtext („Potential bonus cards include …“) gehören zu
-    anderen Drops."""
+    (Bonuskarten des ganzen Superdrops) ordnet keine Nummer zu. Eine Karte zählt nur in einer Tabellenzeile mit
+    eigener Nummernzelle, und es zählt diese Zelle: Beispiele im Fließtext („Potential bonus cards include …“)
+    gehören zu anderen Drops, und die Nummer in der Kartenvorlage kann falsch sein (Doomsdrop, 14.12.2026:
+    Zeile 2601 mit „{{card|Bolt Bend||SLD|#=2600}}“)."""
     tag = _infobox_tag(text)
     voll: list[str] = []
     drop, aus = None, {}
@@ -175,12 +176,10 @@ def superdrop(text: str) -> tuple[str | None, dict[int, str]]:
                     if k or folgt_nummer:
                         passend = [v for v in voll if norm(v).endswith(norm(name))]
                         drop = passend[0] if passend else name
-        for n in NUMMER_KARTE.findall(zeile):
-            if int(n) != zeilennummer:
-                continue
+        if zeilennummer is not None and KARTE_SLD.search(zeile):
             gesehen_nummer = gesehen_nummer or drop is not None
             if drop and not UNBRAUCHBAR.search(drop):
-                aus.setdefault(int(n), drop)
+                aus.setdefault(zeilennummer, drop)
     return tag, aus
 
 
@@ -217,8 +216,14 @@ def _holen(oeffnen, **parameter) -> dict:
 
 
 def _wikitext(oeffnen, seite: str) -> str:
-    d = _holen(oeffnen, action="parse", page=seite, prop="wikitext", redirects=1)
-    text = (d.get("parse") or {}).get("wikitext")
+    """Quelltext einer Seite über `action=query&prop=revisions`. Seit Dezember 2026 beantwortet MTG Wiki
+    `action=parse` nur noch mit der Prüfseite von Cloudflare (HTTP 403); `query` geht weiter."""
+    d = _holen(oeffnen, action="query", prop="revisions", titles=seite, rvprop="content", rvslots="main",
+               redirects=1)
+    try:
+        text = d["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"]
+    except (KeyError, IndexError, TypeError):
+        text = None
     if not isinstance(text, str):
         raise ValueError(f"MTG Wiki: Seite „{seite}“ ohne Text")
     return text
