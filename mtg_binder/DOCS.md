@@ -139,8 +139,10 @@ Filter oben: Suche nach Namen, Jahr, kommend oder bereits im Verkauf, Wunsch, Sc
 Umschalter **Nicht-Foil/Foil** wählt die Ausführung aller Zahlen (das Gerät merkt sich die Wahl). Die Werte sind Summen
 aus Cardmarket (Ø 7 Tage, sonst Low) und keine Kaufempfehlung.
 
-- **Teuerste Reprints:** je Karte der teuerste andere Druck in der gewählten Ausführung, zusammengezählt.
-  **Günstigste Reprints** entsprechend.
+- **Günstigste SL-Reprints:** je Karte das günstigste andere Secret Lair in der gewählten Ausführung, zusammengezählt.
+  War eine Karte noch in keinem anderen Secret Lair, zählt stattdessen ihr günstigster normaler Druck; die Seite des
+  Drops zeigt bei jeder Karte, welcher von beiden es ist. Daraus rechnet die App auch den Faktor gegen deine Kosten.
+  **Günstigste Drucke** nimmt je Karte den billigsten Druck aus irgendeinem Set.
 - **Drucke einzeln bei Cardmarket:** die Secret-Lair-Drucke des Drops zusammen (Ø 7 Tage, sonst Low, ohne
   Bonuskarten), sobald sie bei Cardmarket einen Preis haben; „5 von 6 Karten“, wenn noch nicht alle einen haben.
 - **Fertige Decks** (Commander-Decks, Dandân-Deck): Es zählt die ganze Deckliste laut MTGJSON, jede Karte in ihrer
@@ -159,8 +161,9 @@ aus Cardmarket (Ø 7 Tage, sonst Low) und keine Kaufempfehlung.
   Kachel im Dashboard. Ein Kauf ohne Preis hat keinen Wert und zählt beim Gewinn nicht mit.
 - **Drop bei Cardmarket:** der ganze Drop als Produkt bei Cardmarket (ab und Trend, auch Foil), auf der Seite des
   Drops beide Fassungen (mit und ohne „Set“) mit Link.
-- **Basic Lands** zählen nur gegen andere Secret Lairs, sonst stünden Sammlerdrucke im Vergleich.
-- **Bilder:** Ein Drop zeigt je Karte die Secret-Lair-Fassung und beide Reprints. Sie kommen direkt von Scryfall, ein
+- **Basic Lands** zählen zuerst gegen andere Secret Lairs, damit kein normales Basic für ein paar Cent im Vergleich
+  steht. Nur ein Basic, das in keinem anderen Secret Lair war, fällt auf seinen günstigsten normalen Druck zurück.
+- **Bilder:** Ein Drop zeigt je Karte die Secret-Lair-Fassung und beide Vergleichsdrucke. Sie kommen direkt von Scryfall, ein
   Tipp vergrößert sie.
 - **Kosten:** Oben stellst du ein, was ein Drop dich mit Versand kostet, für Nicht-Foil und Foil getrennt; je Drop lässt
   sich das ändern. Wizards nennt nur Dollarpreise.

@@ -6,7 +6,8 @@
 // Verkaufsbeginn = Tag des Drops + Uhrzeit für alle Drops (Einstellung, Standard 17:00). Den Tag kann der Nutzer
 // je Drop ändern; Drops mit Wunsch meldet das Add-on an Home Assistant (Sensor „Secret Lair nächster Wunsch“).
 //
-// Vergleichswert ist der teuerste Reprint je Karte (Wunsch des Nutzers). Der Umschalter Nicht-Foil/Foil oben (gemerkt
+// Vergleichswert ist je Karte der günstigste andere Secret-Lair-Druck, ohne ihn der günstigste Druck überhaupt (Wunsch
+// des Nutzers, 14.12.2026; das Feld heißt weiter `teuer`). Der Umschalter Nicht-Foil/Foil oben (gemerkt
 // je Gerät) wählt die Ausführung aller Zahlen; der Server liefert beide (`d` und `d.foil`). „Schnäppchen“: der ganze
 // Drop bei Cardmarket ab höchstens N % der Drucke einzeln (Schwelle einstellbar). Eigene Käufe sind Nutzerdaten mit
 // Rückgängig über /api/schritt/{id}/rueckgaengig. Daten: web/secretlair.py.
@@ -130,10 +131,10 @@ function werteHtml(d) {
   const a = zahlen(d);
   const reihen = [
     // Fertiges Deck: Die ganze Deckliste zählt (Wunsch des Nutzers), die übrigen Karten mit ihrem Preis im Deck
-    [d.fest ? 'Ganzes Deck, teuerste Reprints' : 'Teuerste Reprints', geld(a.teuer)],
-    [d.fest ? 'Ganzes Deck, günstigste Drucke' : 'Günstigste Reprints', geld(a.guenstig)],
+    [d.fest ? 'Ganzes Deck, günstigste SL-Reprints' : 'Günstigste SL-Reprints', geld(a.teuer)],
+    [d.fest ? 'Ganzes Deck, günstigste Drucke' : 'Günstigste Drucke', geld(a.guenstig)],
     ['Drucke einzeln bei Cardmarket', druckeText(d)], ['Deine Kosten', geld(a.kosten)],
-    [d.fest ? 'Ganzes Deck ÷ Kosten' : 'Teuerste Reprints ÷ Kosten', a.faktor === null ? '–' : `${a.faktor.toLocaleString('de-DE')} ×`],
+    [d.fest ? 'Ganzes Deck ÷ Kosten' : 'Günstigste SL-Reprints ÷ Kosten', a.faktor === null ? '–' : `${a.faktor.toLocaleString('de-DE')} ×`],
   ];
   const cm = cardmarketKurz(d);
   if (cm) reihen.push(['Drop bei Cardmarket', cm]);
@@ -451,20 +452,24 @@ function kartenHtml(d) {
   const druck = (set, nummer) => (set ? `${String(set).toUpperCase()} ${nummer ?? ''}`.trim() : '');
   const f = istFoil() ? '_foil' : '';
   const kein = istFoil() ? 'Kein Foil-Reprint' : 'Kein Reprint';
+  // Vergleichsdruck: ein anderes Secret Lair, sonst (Karte noch in keinem anderen Secret Lair) der günstigste Druck
+  const SL = new Set(['sld', 'slc', 'slu', 'slp']);
+  const vergleichTitel = (k) => (!k[`teuer${f}_set`] || SL.has(k[`teuer${f}_set`])
+    ? 'Günstigster SL-Reprint' : 'Kein anderes SL, günstigster Druck');
   // Preis in der Ausführung im Deck, wenn das Produkt sie festlegt (fertige Decks), sonst in der gewählten
   const imDeck = (k) => (k.im_deck_foil === null || k.im_deck_foil === undefined ? k[`preis${f}`]
     : k.im_deck_foil ? k.preis_foil : k.preis);
   const karte = (k) => `<li class="sl-karte"><h2 class="sl-kartenname">${k.anzahl > 1 ? `${k.anzahl}× ` : ''}${esc(k.name)}</h2>`
     + (k.bonus ? `<p class="sl-druck">${d.fest ? 'Nicht in der Deckliste (zum Beispiel Token), zählt nicht zum Wert' : 'Bonuskarte, zählt nicht zum Wert des Drops'}</p>` : '')
     + (k.im_deck_foil !== null && k.im_deck_foil !== undefined && !k.bonus ? `<p class="sl-druck">Im Deck: ${ausfuehrungText(Boolean(k.im_deck_foil))}</p>` : '')
-    + (k.nur_sld ? '<p class="sl-druck">Basic Land: nur gegen andere Secret Lairs</p>' : '')
+    + (k.nur_sld ? '<p class="sl-druck">Basic Land: zuerst gegen andere Secret Lairs</p>' : '')
     + (k.foil_id ? `<p class="sl-druck">Foil als eigener Druck SLD ${esc(k.nummer)}★</p>` : '')
     + '<div class="sl-figuren">'
     + figurHtml('Secret Lair', istFoil() && k.foil_id ? k.foil_id : k.scryfall_id, k.name, imDeck(k),
       k.nummer ? `SLD ${k.nummer}${istFoil() && k.foil_id ? '★' : ''}` : '', 'Noch kein Bild')
-    + figurHtml('Teuerster Reprint', k[`teuer${f}_id`], k.name, k[`teuer${f}`],
+    + figurHtml(vergleichTitel(k), k[`teuer${f}_id`], k.name, k[`teuer${f}`],
       druck(k[`teuer${f}_set`], k[`teuer${f}_nummer`]), kein)
-    + figurHtml('Günstigster Reprint', k[`guenstig${f}_id`], k.name, k[`guenstig${f}`],
+    + figurHtml('Günstigster Druck', k[`guenstig${f}_id`], k.name, k[`guenstig${f}`],
       druck(k[`guenstig${f}_set`], k[`guenstig${f}_nummer`]), kein)
     + '</div></li>';
   const eigene = d.liste.filter((k) => !k.deck && !k.variante);
@@ -585,8 +590,8 @@ async function dropZeigen(wurzel, id) {
   inhalt.innerHTML = werteHtml(d)
     + `<p class="sl-hinweis">Quelle: ${esc(QUELLEN[d.quelle] ?? d.quelle)}.${ohne ? ` ${ohne} Karten ohne Vergleichswert.` : ''}</p>`
     + (d.fest ? `<p class="sl-hinweis">Fertiges Deck mit ${d.exemplare} Karten: Die ganze Deckliste zählt, jede Karte in der `
-      + 'Ausführung, in der sie im Deck liegt (laut MTGJSON). „Ganzes Deck, teuerste Reprints“ nimmt für die Secret-Lair-Karten den teuersten anderen '
-      + 'Druck und für alle übrigen Karten ihren Preis im Deck. „Ganzes Deck, günstigste Drucke“ ist das Deck so billig wie '
+      + 'Ausführung, in der sie im Deck liegt (laut MTGJSON). „Ganzes Deck, günstigste SL-Reprints“ nimmt für die Secret-Lair-Karten das günstigste andere '
+      + 'Secret Lair (ohne eines den günstigsten Druck) und für alle übrigen Karten ihren Preis im Deck. „Ganzes Deck, günstigste Drucke“ ist das Deck so billig wie '
       + 'möglich: je Karte der günstigste Druck. Der Umschalter Nicht-Foil/Foil wirkt hier nur auf die Reprints '
       + 'der Secret-Lair-Karten und auf deine Kosten.</p>' : '')
     + (v && v.tage > 1 ? `<p class="sl-hinweis">Verlauf dieses Drops (${ausfuehrungText(istFoil())}): ${esc(geld(v.erster[1]))} am ${esc(datum(v.erster[0]))}, `

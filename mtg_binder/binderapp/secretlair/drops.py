@@ -21,6 +21,9 @@ Quellen und was sie taugen (gemessen am Star-Trek-Drop, vier Tage vor dem Verkau
   fremden Karten stehen nur in den Deckdateien von MTGJSON (`decks/<Datei>.json`), gemerkt in `secret_wert.deck_ids`.
   Seit Fassung 7 (Wunsch des Nutzers, 09.11.2026) zählen die Reprints auch in den Vergleichswerten: mit ihrem Preis im
   Deck zu „teuer“, mit dem günstigsten Druck zu „guenstig“ (`TEUER_IN`, `GUENSTIG_IN`).
+- **Vergleichswerte** (seit Fassung 10, Wunsch des Nutzers, 14.12.2026): „teuer“ heißt in der Datenbank weiter so, ist
+  aber der günstigste andere Secret-Lair-Druck, ohne ihn der günstigste Druck überhaupt (`_vergleich`); „guenstig“
+  ist der günstigste Druck überhaupt.
 - **Sonderausgaben** (ab Version 20, Hinweis des Nutzers, 09.11.2026): Manche Drops gibt es zusätzlich mit einem
   besonderen Foil als eigene Drucke (Raised Foil, Confetti Foil, Galaxy Foil mit ★, Foil Etched …). MTGJSON nennt sie
   als eigenes Deck „<Drop> <Art> Edition“. Diese Drucke hängen als `variante` am Grund-Drop und zählen nicht zu seinen
@@ -88,13 +91,16 @@ ALT = 20 * 3600        # ab diesem Alter wird neu abgeglichen
 # 2: MTG Wiki, Bonuskarten (0.34.0); 3: Cardmarket-Produkte (0.35.0)
 # 7: Basic Lands der übrigen Deckkarten gegen alle Drucke (0.41.0)
 # 8: Superdrop-Seiten im neuen Wiki-Format (Namen ohne Kursivschrift, Tag als Vorlage; 0.60.0)
+# 10: günstigster Secret-Lair-Reprint statt teuerstem Reprint, Basics fallen auf normale Drucke zurück (14.12.2026)
 # 9: Wiki über action=query (action=parse sperrt Cloudflare), Kartenzeile zählt mit ihrer Nummernzelle (14.12.2026)
-FASSUNG = 9
+FASSUNG = 10
 TAKT = 3600
 ZEIT = 120             # Sekunden für den Download
 NAME_MAX = 80
 ZEILEN_MAX = 100
 SET = "sld"
+# Secret-Lair-Sets für den Vergleich „günstigster SL-Reprint“: Drop Series, Countdown, Ultimate Edition, Promo
+SL_SETS = frozenset({"sld", "slc", "slu", "slp"})
 ZEILE = re.compile(r"^(?:[-•*]\s*)?(?:(\d{1,2})\s*[x×]\s+)?(.+)$", re.IGNORECASE)
 UHRZEIT = "17:00"       # Standard für den Verkaufsbeginn (Wunsch des Nutzers)
 UHR = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
@@ -598,11 +604,18 @@ def _preis(z: tuple, foil: bool = False) -> float | None:
 
 
 def _vergleich(drucke, preise: dict, karte, nur_sld: bool):
-    """(teuerster, günstigster) anderer Druck als (Preis, Druck) oder None."""
+    """(Vergleichsdruck, günstigster Druck) als (Preis, Druck) oder None.
+
+    Vergleichsdruck (Wunsch des Nutzers, 14.12.2026, ersetzt den teuersten Reprint): der günstigste andere
+    Secret-Lair-Druck (`SL_SETS`), und hatte die Karte noch kein anderes Secret Lair, der günstigste Druck überhaupt.
+    Basic Lands (`nur_sld`) genauso; ihr günstigster Druck ist derselbe Vergleichsdruck, damit kein normales Basic für
+    ein paar Cent einem Secret-Lair-Basic gegenübersteht."""
     werte = [(preise[d["cardmarket_id"]], d) for d in drucke
-             if d["scryfall_id"] != karte["scryfall_id"] and preise.get(d["cardmarket_id"])
-             and (not nur_sld or d["set_code"] == SET)]
-    return max(werte, key=lambda w: w[0], default=None), min(werte, key=lambda w: w[0], default=None)
+             if d["scryfall_id"] != karte["scryfall_id"] and preise.get(d["cardmarket_id"])]
+    sl = [w for w in werte if w[1]["set_code"] in SL_SETS]
+    guenstig = min(werte, key=lambda w: w[0], default=None)
+    vergleich = min(sl, key=lambda w: w[0]) if sl else guenstig
+    return vergleich, vergleich if nur_sld else guenstig
 
 
 def _foilpreis(k, preise: dict, preise_foil: dict) -> float | None:
@@ -644,8 +657,8 @@ def bewerten(con, kat, roh: bytes) -> int:
     foil = version(con) >= 18
     for k in karten:
         drucke = [d for d in andere.get(k["oracle_id"], []) if d["scryfall_id"] not in im_drop[k["drop_id"]]]
-        # Basic Lands nur gegen andere Secret Lairs (gilt auch für Foil); die übrigen Karten eines fertigen Decks sind
-        # gewöhnliche Drucke, dort zählt jeder Druck (günstigster Druck des ganzen Decks)
+        # Basic Lands: günstigster Druck = Vergleichsdruck (zuerst Secret Lairs, auch in Foil); die übrigen Karten eines
+        # fertigen Decks sind gewöhnliche Drucke, dort zählt jeder Druck (günstigster Druck des ganzen Decks)
         nur_sld = not k["deck"] and any("Basic" in (d["typzeile"] or "") for d in drucke)
         con.execute("UPDATE secret_karte SET preis = ?, teuer = ?, teuer_set = ?, teuer_nummer = ?, teuer_id = ?,"
                     " guenstig = ?, guenstig_set = ?, guenstig_nummer = ?, guenstig_id = ?, nur_sld = ? WHERE id = ?",

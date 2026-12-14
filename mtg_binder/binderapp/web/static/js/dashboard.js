@@ -444,7 +444,7 @@ function dropsHtml(d) {
       + `<span class="dash-delta">${esc(x.teuer == null ? '–' : betrag(x.teuer))}</span></a></li>`;
   };
   return tafel('Kommende Secret Lairs', `<ul class="dash-bewegung-liste">${d.drops.map(drop).join('')}</ul>`,
-    { klasse: 'dash-halb', unter: 'Rechts: die teuersten Reprints zusammen, keine Empfehlung' });
+    { klasse: 'dash-halb', unter: 'Rechts: die günstigsten SL-Reprints zusammen, keine Empfehlung' });
 }
 
 /** Fast vollständige Sets; `anfrage` läuft schon seit dem Start der Seite neben /api/dashboard her. */

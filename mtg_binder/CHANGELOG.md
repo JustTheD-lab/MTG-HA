@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.67.0
+- **Secret Lair: günstigster SL-Reprint statt teuerstem Reprint.** Jeder Drop vergleicht seine Karten jetzt mit dem
+  günstigsten anderen Secret Lair derselben Karte. War eine Karte noch in keinem anderen Secret Lair, zählt
+  stattdessen ihr günstigster normaler Druck; das gilt auch für Basic Lands. Die Summe heißt „Günstigste
+  SL-Reprints“, und auch der Faktor gegen deine Kosten rechnet damit. Auf der Seite eines Drops steht bei jeder
+  Karte, ob der Vergleich ein anderes Secret Lair oder ein normaler Druck ist. „Günstigste Drucke“ bleibt wie bisher,
+  und bei fertigen Decks zählen die übrigen Karten der Deckliste weiter mit ihrem Preis im Deck. Nach dem Update
+  bewertet das Add-on alle Drops sofort neu.
+
 ## 0.66.0
 - **Secret Lair: Drops wieder richtig getrennt.** MTG Wiki lässt die Abfrage, über die das Add-on bisher Namen und
   Verkaufstage der Drops gelesen hat, nicht mehr durch. Ohne diese Angaben hat das Add-on neue Drops nur nach Tag und
