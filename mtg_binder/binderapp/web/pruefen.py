@@ -198,6 +198,7 @@ def _karte_dict(k) -> dict:
         "geprueft": bool(k["geprueft"]), "scryfall_id": k["scryfall_id"], "oracle_id": k["oracle_id"],
         "bild": k["bild"], "quelle": k["quelle"], "markierung": _markierung(k["status"]),
         "foil_hinweis": k["foil_hinweis"] if "foil_hinweis" in k.keys() else None,   # Foil am Stern, ab Version 25
+        "plst_wert": k["plst_wert"] if "plst_wert" in k.keys() else None,            # The List lernen, ab Version 26
     }
 
 
@@ -321,6 +322,52 @@ def fall_holen(con, nutzer: int, *, karte_id: int | None = None, tasche_id: int 
     }
 
 
+# The List lernen (14.12.2026): Bei der Frage „The List oder Original?“ zeigt die Prüfansicht, wie der Nutzer am selben
+# Ort bisher entschieden hat, und wählt den häufigeren Druck vor. Nur eine Vorauswahl: Geprüft wird jede Karte selbst,
+# nichts wird stillschweigend übernommen. Gezählt werden geprüfte Karten, deren Vorschlag die Frage trug (der Grund
+# bleibt nach „Druck ändern“ an der Karte stehen). Der Text ist `verarbeiten.the_list.GRUND` (läuft nicht im Add-on).
+THE_LIST_GRUND = "The List: Diesen Druck gibt es auch als The-List-Karte (Planeswalker-Symbol unten links prüfen)"
+THE_LIST_MINDEST = 5   # so viele Entscheidungen am Ort, bevor etwas vorgewählt wird
+THE_LIST_ORTE = {      # feste Liste: Bedingung je Art des Orts
+    "binder": "s.binder_id = ?",
+    "scan": "k.quelle = 'scan' AND k.tasche_id IS NULL",   # alle Karten aus dem Bulk-Scan, auch schon einsortierte
+    "kiste": "k.kiste_id = ?",
+}
+SQL_THE_LIST = ("SELECT k.set_code = 'plst' AS plst, COUNT(*) AS n FROM karte k"
+                " LEFT JOIN tasche t ON t.id = k.tasche_id LEFT JOIN seite s ON s.id = t.seite_id"
+                " WHERE k.nutzer_id = ? AND k.geprueft = 1 AND k.gruende LIKE ? AND {ort} GROUP BY 1")
+
+
+def the_list_frage(con, kat, nutzer: int, antwort: dict) -> dict | None:
+    """Zwilling und bisherige Entscheidungen am Ort für eine offene The-List-Frage, sonst None."""
+    k = antwort.get("karte")
+    if (not k or k["geprueft"] or THE_LIST_GRUND not in (antwort.get("gruende") or "")
+            or not k["set"] or not k["nummer"] or k["set"].lower() == "plst"):
+        return None
+    z = kat.execute("SELECT scryfall_id, nummer FROM druck WHERE set_code = 'plst' AND oracle_id = ? AND nummer = ?",
+                    (k["oracle_id"], f"{k['set'].upper()}-{k['nummer']}")).fetchone()
+    if z is None:
+        return None
+    ort = antwort["ort"]
+    if ort["art"] == "binder":
+        art, werte = "binder", (ort["binder_id"],)
+    elif k["quelle"] == "scan" and antwort["tasche_id"] is None:
+        art, werte = "scan", ()
+    elif ort["art"] == "kiste":
+        art, werte = "kiste", (ort["kiste_id"],)
+    else:
+        art, werte = None, ()
+    zahl = {"plst": 0, "original": 0}
+    if art is not None:
+        for zeile in con.execute(SQL_THE_LIST.format(ort=THE_LIST_ORTE[art]), (nutzer, f"%{THE_LIST_GRUND}%", *werte)):
+            zahl["plst" if zeile["plst"] else "original"] += zeile["n"]
+    vorschlag = None
+    if zahl["plst"] + zahl["original"] >= THE_LIST_MINDEST and zahl["plst"] != zahl["original"]:
+        vorschlag = "plst" if zahl["plst"] > zahl["original"] else "original"
+    return {"plst_id": z[0], "plst_nummer": z[1], "ort": art, **zahl, "vorschlag": vorschlag,
+            "wert": k.get("plst_wert")}
+
+
 def _katalog_da(h) -> bool:
     kat = h.katalog()
     if kat is None:
@@ -397,7 +444,13 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
     vorschau_ordner = h.bilder / "scryfall"
 
     def fall(con, **kennung):
-        return fall_holen(con, h.nutzer, katalog=_katalog_da(h), **kennung)
+        kat = h.katalog()
+        antwort = fall_holen(con, h.nutzer, katalog=kat is not None, **kennung)
+        if kat is not None:
+            with closing(kat):
+                if antwort is not None:
+                    antwort["the_list"] = the_list_frage(con, kat, h.nutzer, antwort)
+        return antwort
 
     # -------------------------------------------------------- Lesen
 

@@ -19,7 +19,7 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 TABELLEN = {"binder", "seite", "tasche", "kiste", "karte", "foto", "nutzer", "scan_durchgang", "scan_foto",
             "sortierregel", "sortierfach", "deck", "deck_karte", "deck_entnahme",
             "umraeum_haken", "kauf_deck", "kauf_karte", "kauf_produkt"}
-VERSION = 25         # Stand von schema.sql (PRAGMA user_version); 4: Preise, 5: Bulk-Scan, 6: Sortierregeln (01.11.2026),
+VERSION = 26         # Stand von schema.sql (PRAGMA user_version); 4: Preise, 5: Bulk-Scan, 6: Sortierregeln (01.11.2026),
                      # 7: Decks (02.11.2026), 8: Deckbau (03.11.2026), 9: Foil und Sets je Scan-Durchgang (04.11.2026),
                      # 10: Messwerte je Scan-Foto (05.11.2026), 11: Kaufpreis (05.11.2026),
                      # 12: Secret-Lair-Drops (05.11.2026), 13: Reprints der Drops mit Druck (06.11.2026),
@@ -31,7 +31,7 @@ VERSION = 25         # Stand von schema.sql (PRAGMA user_version); 4: Preise, 5:
                      # 20: Sonderausgaben der Secret-Lair-Drops (09.11.2026),
                      # 21: Preisart wählbar (10.11.2026), 22: Umräumliste (10.11.2026),
                      # 23: Kaufliste mit Preisalarm (10.11.2026), 24: Commander-Bewertung (20.11.2026),
-                     # 25: Foil am Stern (10.12.2026)
+                     # 25: Foil am Stern (10.12.2026), 26: Symbolwert The List an der Karte (14.12.2026)
 MINDEST = 2          # ältester Stand, mit dem Server und Verarbeiter noch laufen (ohne Kisten)
 WARTEZEIT = 10       # Sekunden Wartezeit, wenn ein anderer Prozess gerade schreibt
 ANZAHL_MAX = 999     # so viele Exemplare höchstens in einem Posten
@@ -182,9 +182,14 @@ SPALTEN_V24 = {
 SPALTEN_V25 = {
     "karte": [("foil_hinweis", "TEXT CHECK (foil_hinweis IS NULL OR foil_hinweis IN ('foil', 'kein_foil'))")],
 }
+# Spalte, die Version 26 anhängt (The List lernen, 14.12.2026): Symbolwert der Erkennung, damit die App aus den
+# Entscheidungen des Nutzers Zahlen führen kann (die Grenzen ändern sich nie von selbst)
+SPALTEN_V26 = {
+    "karte": [("plst_wert", "REAL")],
+}
 ALLE_SPALTEN = (SPALTEN_V2, SPALTEN_V3, SPALTEN_V4, SPALTEN_V6, SPALTEN_V8, SPALTEN_V9, SPALTEN_V11, SPALTEN_V13,
                 SPALTEN_V14, SPALTEN_V15, SPALTEN_V16, SPALTEN_V18, SPALTEN_V19, SPALTEN_V20, SPALTEN_V21, SPALTEN_V24,
-                SPALTEN_V25)
+                SPALTEN_V25, SPALTEN_V26)
 
 # Karten aus dem Bulk-Scan liegen in keiner Tasche: Ihr Ausschnitt steht am Scan-Foto. Mehrere Fotos eines Postens
 # zeigen denselben Druck, dann genügt das neueste.
@@ -258,7 +263,7 @@ def _secret_drop_neu_anlegen(con) -> bool:
 
 
 def migrieren(con) -> list[str]:
-    """Bringt eine Datenbank der Version 1 bis 24 auf Version 25. Wiederholbar: Vorhandenes bleibt, wie es ist.
+    """Bringt eine Datenbank der Version 1 bis 25 auf Version 26. Wiederholbar: Vorhandenes bleibt, wie es ist.
 
     Gibt die ausgeführten Schritte zurück (leer, wenn nichts zu tun war). Daten werden nicht
     verändert; neue Spalten bekommen ihren Standardwert (Fotos: Quelle „import", Seiten: Art „foto",

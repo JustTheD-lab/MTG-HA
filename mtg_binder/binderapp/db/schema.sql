@@ -130,7 +130,10 @@ CREATE TABLE IF NOT EXISTS karte (
     kaufpreis    REAL,
     kaufpreis_waehrung TEXT,
     -- ab Version 25 (Foil am Stern): Hinweis der Erkennung, bis der Nutzer ihn bestätigt oder verwirft
-    foil_hinweis TEXT CHECK (foil_hinweis IS NULL OR foil_hinweis IN ('foil', 'kein_foil'))
+    foil_hinweis TEXT CHECK (foil_hinweis IS NULL OR foil_hinweis IN ('foil', 'kein_foil')),
+    -- ab Version 26 (The List lernen): Wie deutlich die Erkennung das The-List-Symbol unten links sah (−1 … 1),
+    -- leer, wenn nicht gemessen (Karte ohne The-List-Fassung, ältere Erkennung)
+    plst_wert    REAL
 );
 
 -- Kartendaten je Druck (ab Version 3), abgeleitet aus dem Scryfall-Katalog (binderapp.katalog),
@@ -557,4 +560,4 @@ CREATE INDEX IF NOT EXISTS i_umraeum_nutzer   ON umraeum_haken(nutzer_id);
 -- ab Version 23: Kaufliste
 CREATE INDEX IF NOT EXISTS i_kauf_produkt_cm  ON kauf_produkt(cardmarket_id);
 
-PRAGMA user_version = 25;
+PRAGMA user_version = 26;

@@ -139,6 +139,21 @@ function figur(art, fall, opt) {
 // ---------- Ein Fall ----------
 
 /** Der ganze Fall als Element. opt: { angemeldet, gross, kompakt, mehr, befehl(name, wert), puffer }. */
+const THE_LIST_ORT = { binder: 'In diesem Binder', scan: 'Beim Bulk-Scan', kiste: 'In dieser Kiste' };
+
+/** The List lernen: „The List oder Original?“ mit den bisherigen Entscheidungen am selben Ort. */
+function theListText(t) {
+  const gesamt = t.plst + t.original;
+  const ort = THE_LIST_ORT[t.ort] ?? 'Hier';
+  let text;
+  if (!gesamt) text = `${ort} hast du das noch nie entschieden.`;
+  else if (t.plst >= t.original) text = `${ort} hast du ${t.plst} von ${gesamt} Mal The List gewählt.`;
+  else text = `${ort} hast du ${t.original} von ${gesamt} Mal das Original gewählt.`;
+  if (gesamt && !t.vorschlag) text += ' Noch keine Vorauswahl.';
+  const wert = typeof t.wert === 'number' ? ` Symbolwert ${t.wert.toFixed(2).replace('.', ',')}.` : '';
+  return `<strong>The List oder Original?</strong> ${esc(text + wert)}`;
+}
+
 function fallDom(fall, opt) {
   const k = fall.karte;
   const a = el('article', `pruef-fall${opt.kompakt ? ' pruef-fall-kompakt' : ''}`);
@@ -187,6 +202,7 @@ function fallDom(fall, opt) {
     tafel.append(el('p', 'pruef-fhinweis',
       `<strong>${stern ? 'Foil?' : 'Kein Foil?'}</strong> ${stern ? 'Stern' : 'Punkt'} in der Fußzeile gelesen`));
   }
+  if (fall.the_list && !k?.geprueft) tafel.append(el('p', 'pruef-fhinweis pruef-thelist', theListText(fall.the_list)));
   const adresse = ortAdresse(fall);
   tafel.append(el('p', 'pruef-ort',
     `<span class="etikett">Ort</span><span>${esc(ortText(fall.ort))}</span>`
@@ -298,6 +314,10 @@ function ergebnis(antwort, text, fall, weiter) {
 const AKTIONEN = {
   async stimmt(f) {
     return ergebnis(await senden(`/api/karte/${f.karte_id}/bestaetigen`), 'Als richtig bestätigt', f, true);
+  },
+  async thelist(f) {   // The List lernen: der Zwilling aus „The List“ des erkannten Drucks
+    const antwort = await senden(`/api/karte/${f.karte_id}/druck`, { daten: { scryfall_id: f.the_list.plst_id } });
+    return ergebnis(antwort, 'Als The List bestätigt', f, true);
   },
   async druck(f) {
     const antwort = await druckDialog(f);
@@ -675,6 +695,14 @@ function modusBauen(wurzel) {
     let html;
     if (!angemeldet()) {
       html = taste('anmelden', 'Zum Prüfen anmelden', 'knopf-haupt pruef-taste-breit') + taste('weiter', 'Weiter');
+    } else if (f.karte_id && f.the_list) {   // The List lernen: der am Ort häufigere Druck ist vorgewählt
+      const v = f.the_list.vorschlag;
+      const original = taste('stimmt', 'Original', v === 'original' ? 'knopf-haupt' : '');
+      const liste = taste('thelist', 'The List', v === 'plst' ? 'knopf-haupt' : '');
+      html = (v === 'plst' ? liste + original : original + liste)
+        + taste('druck', 'Druck ändern')
+        + (f.tasche_id ? taste('keine', 'Keine Karte') : '')
+        + taste('weiter', 'Weiter');
     } else if (f.karte_id) {
       html = taste('stimmt', 'Stimmt', 'knopf-haupt')
         + taste('druck', 'Druck ändern', '', f.katalog ? '' : ' disabled aria-describedby="pruef-katalog-hinweis"')

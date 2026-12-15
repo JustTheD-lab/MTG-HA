@@ -87,6 +87,11 @@ bestimmten Sets stammen. So findet die App zuverlässiger den richtigen Druck. S
 Scan-Eingang, alle anderen warten in der Prüfansicht auf dich. Während du scannst, siehst du den Preis der letzten
 Karte und was der ganze Durchgang wert ist; dasselbe zeigt dir auch das Statistikfenster der PC-Erkennung.
 
+Karten aus The List unterscheidet die App am kleinen Planeswalker-Symbol unten links, das sie im Originalfoto sucht.
+Fehlt es beim Bulk-Scan eindeutig, bleibt dir die Rückfrage erspart. Bleibt sie unsicher, fragt die Prüfansicht
+„Original oder The List?“ und schlägt dir vor, was du an derselben Stelle bisher meistens gewählt hast; entscheiden
+musst du aber selbst.
+
 Foils erkennt die App am kleinen Stern in der Fußzeile, der bei Foil-Karten seit 2014 den Punkt zwischen Set-Kürzel
 und Sprache ersetzt. Sieht sie einen Stern an einer Karte, die nicht als Foil markiert ist, bekommt die Karte die
 Marke „Foil?“; liest sie in einem Foil-Durchgang einen Punkt, heißt die Marke „Kein Foil?“. Die App entscheidet

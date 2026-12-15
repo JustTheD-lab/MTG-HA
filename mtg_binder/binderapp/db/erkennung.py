@@ -254,6 +254,8 @@ def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | Non
         felder = karte_felder(tasche, nutzer, None)
         felder.pop("tasche_id")
         felder.pop("foil_hinweis", None)
+        if version(con) < 26:
+            felder.pop("plst_wert", None)
         if hinweis:
             felder["foil_hinweis"] = hinweis
         if foil:

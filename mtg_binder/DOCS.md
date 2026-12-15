@@ -99,6 +99,13 @@ schickt die Erkennung am PC beim nächsten Start automatisch.
 
 Ein neuer Durchgang beginnt wieder ohne Foil und ohne Set-Auswahl.
 
+**The List oder Original:** Viele Karten aus The List sehen aus wie ihr Original, nur mit einem kleinen
+Planeswalker-Symbol unten links. Die Erkennung sucht dieses Symbol im Originalfoto. Fehlt es beim Bulk-Scan
+eindeutig, gilt die Karte als sicheres Original. Ist sie sich nicht sicher, fragt die Prüfansicht mit den Knöpfen
+„Original“ und „The List“. Hast du in demselben Binder, in derselben Kiste oder beim Bulk-Scan schon mindestens
+fünfmal entschieden, steht deine häufigere Wahl als Hauptknopf vorne, und darüber steht, wie oft du dich wofür
+entschieden hast. Die Entscheidung triffst immer du; die Grenze für das sichere Original ändert sich nie von selbst.
+
 ## Sortierregeln
 
 Unter **„Sortierregeln“** (Regal, Kisten-Boden oder Scan-Eingang) legst du fest, in welche Kiste eine Karte

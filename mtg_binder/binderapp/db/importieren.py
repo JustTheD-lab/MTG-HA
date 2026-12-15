@@ -332,12 +332,22 @@ def finde_foto(name: str) -> Path:
     return treffer[0]
 
 
+def plst_wert(e: dict) -> dict:
+    """Symbolwert The List (ab Version 26) als Feld der Karte, nur wenn die Erkennung ihn gemessen hat."""
+    try:
+        w = float(e.get("plst_wert") or "")
+    except ValueError:
+        return {}
+    return {"plst_wert": round(w, 3)} if -1.0 <= w <= 1.0 else {}
+
+
 def karte_felder(t: Tasche, nid: int, tid: int) -> dict:
     e = t.erk
     # Foil am Stern (ab Version 25): Stern in der Fußzeile, Karte noch nicht Foil → Hinweis „Foil?“
     hinweis = {"foil_hinweis": "foil"} if e.get("fuss_trenner") == "stern" else {}
     return {
         **hinweis,
+        **plst_wert(e),
         "nutzer_id": nid,
         "tasche_id": tid,
         "scryfall_id": e["scryfall_id"],
@@ -376,7 +386,10 @@ def schreibe_taschen(con, nid: int, sid: int, taschen: list[Tasche], korrekturen
             "inhalt": "karte", "ausschnitt": t.satz,
         })
         if mit_karte:
-            kid = datenbank.einfuegen(con, nid, "erkennung", "karte", karte_felder(t, nid, tid))
+            felder = karte_felder(t, nid, tid)
+            if datenbank.version(con) < 26:
+                felder.pop("plst_wert", None)
+            kid = datenbank.einfuegen(con, nid, "erkennung", "karte", felder)
             if t.urteil is not None:
                 if t.satz in korrekturen:
                     felder = dict(korrekturen[t.satz]["felder"])

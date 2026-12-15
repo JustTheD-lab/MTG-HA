@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.68.0
+- **The List oder Original: Die App lernt aus deinen Entscheidungen.** Bei der Frage, ob eine Karte aus The List
+  stammt, zeigt die Prüfansicht jetzt zwei Knöpfe, „Original“ und „The List“. Hast du an derselben Stelle schon
+  mindestens fünfmal entschieden, steht deine häufigere Wahl vorne als Hauptknopf, und ein Satz darüber sagt dir, wie
+  oft du dich in diesem Binder, in dieser Kiste oder beim Bulk-Scan wofür entschieden hast. Entschieden wird weiter
+  von dir, die App wählt nichts von selbst.
+- **Bulk-Scan: weniger Rückfragen bei Originalen.** Das kleine Planeswalker-Symbol unten links, an dem man
+  The-List-Karten erkennt, sucht die Erkennung jetzt im Originalfoto statt im Ausschnitt, weil der Ausschnitt bei
+  manchen älteren Karten genau diese Ecke abschnitt. Fehlt das Symbol beim Bulk-Scan eindeutig, gilt die Karte als
+  sicheres Original und muss nicht mehr geprüft werden. Bei Binderseiten fragt die App wie bisher.
+- Jede Karte merkt sich den gemessenen Symbolwert. Die Datenbank wird beim Start auf Version 26 gebracht. Die neue
+  PC-Erkennung lädt sich von selbst nach.
+
 ## 0.67.0
 - **Secret Lair: günstigster SL-Reprint statt teuerstem Reprint.** Jeder Drop vergleicht seine Karten jetzt mit dem
   günstigsten anderen Secret Lair derselben Karte. War eine Karte noch in keinem anderen Secret Lair, zählt

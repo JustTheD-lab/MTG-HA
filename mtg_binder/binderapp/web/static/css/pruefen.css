@@ -141,6 +141,7 @@ button.pruef-karte:focus-visible { outline: 2px solid var(--messing); outline-of
 .pruef-aktionen[hidden] { display: none; }
 .pruef-aktionen[data-anzahl="3"] > :first-child { grid-column: 1 / -1; }
 .pruef-aktionen .pruef-taste-breit { grid-column: 1 / -1; }
+.pruef-aktionen[data-anzahl="5"] > :last-child { grid-column: 1 / -1; }
 .pruef-taste { min-height: 56px; font-size: 1.05rem; font-weight: 600; }
 .pruef-hinweis { margin: 8px 0 0; text-align: center; color: var(--text-3); font-size: 0.9rem; }
 .pruef-hinweis[hidden] { display: none; }
@@ -170,7 +171,9 @@ button.pruef-karte:focus-visible { outline: 2px solid var(--messing); outline-of
   .pruef-aktionen { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pruef-aktionen[data-anzahl="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pruef-aktionen[data-anzahl="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pruef-aktionen[data-anzahl="3"] > :first-child, .pruef-aktionen .pruef-taste-breit { grid-column: auto; }
+  .pruef-aktionen[data-anzahl="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pruef-aktionen[data-anzahl="3"] > :first-child, .pruef-aktionen .pruef-taste-breit,
+  .pruef-aktionen[data-anzahl="5"] > :last-child { grid-column: auto; }
 }
 
 /* Dialog für genau eine Karte: immer einspaltig, Bilder etwas kleiner */
@@ -231,6 +234,7 @@ button.pruef-karte:focus-visible { outline: 2px solid var(--messing); outline-of
 
 
 /* Hinweis der Erkennung zu Foil (Foil am Stern), unter der Statuszeile */
+.pruef-fhinweis.pruef-thelist { display: block; }
 .pruef-fhinweis {
   display: inline-block; margin: 0 0 10px; padding: 2px 10px; border: 1px solid var(--messing); border-radius: 10px;
   background: rgba(200, 160, 70, 0.14); color: var(--messing-hell); font-size: 0.86rem;
