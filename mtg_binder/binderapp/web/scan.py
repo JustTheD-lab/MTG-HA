@@ -27,9 +27,10 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from binderapp.db import erkennung
-from binderapp.db.datenbank import aendern, einfuegen
+from binderapp.db.datenbank import aendern, einfuegen, version
 from binderapp.katalog import setfamilie
 from binderapp.preise import werte
+from binderapp.scan import schaerfe
 from binderapp.scan.ausloeser import GROESSTE_SEITE, Ausloeser
 from binderapp.sortieren import einsortieren
 from binderapp.web import hochladen, regeln
@@ -219,8 +220,15 @@ def routen(h: Helfer) -> list[Route]:
                                     (did,)).fetchone()
                     letzte = con.execute("SELECT k.name FROM scan_foto f JOIN karte k ON k.id = f.karte_id"
                                          " WHERE f.durchgang_id = ? ORDER BY f.nummer DESC LIMIT 1", (did,)).fetchone()
+                    # Warnung bei unscharfen Fotos (ab Version 27): 2 der letzten 3 gemessenen Fotos unter der Grenze
+                    unscharf = None
+                    if version(con) >= 27:
+                        s = con.execute("SELECT schaerfe FROM scan_foto WHERE durchgang_id = ? AND schaerfe IS NOT NULL"
+                                        " AND status = 'erkannt' ORDER BY nummer DESC LIMIT ?",
+                                        (did, schaerfe.FENSTER)).fetchall()
+                        unscharf = schaerfe.warnen([x["schaerfe"] for x in reversed(s)])
                 return {"neu": [dict(x) for x in neu], "erkannt": z["erkannt"], "pruefen": z["pruefen"] or 0,
-                        "zuletzt": letzte["name"] if letzte else None}
+                        "zuletzt": letzte["name"] if letzte else None, "unscharf": unscharf}
 
             def wert_lesen():
                 # Wert des letzten Scans (Wunsch des Nutzers, 05.12.2026): letzte erkannte Karte und ganzer Durchgang.

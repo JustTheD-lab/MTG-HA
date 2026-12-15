@@ -36,6 +36,14 @@
 .scan-letztes { position: absolute; right: 10px; bottom: 10px; height: 72px; width: auto; aspect-ratio: 63 / 88;
   object-fit: cover; border: 1px solid var(--linie-stark); border-radius: 4px; box-shadow: var(--schatten-karte); }
 
+.scan-unscharf {
+  position: absolute; left: 10px; right: 10px; top: 10px; margin: 0; padding: 10px 14px; pointer-events: none;
+  background: rgba(20, 6, 4, 0.88); border: 2px solid var(--warnung); border-radius: var(--radius);
+  color: #f6d6d0; font-size: 0.95rem; line-height: 1.35; text-align: center;
+}
+.scan-unscharf strong { display: block; color: #fff; font-size: 1.05rem; }
+.scan-unscharf[hidden] { display: none; }
+
 .scan-info { flex: none; padding: 8px var(--rand-sicher) 0; }
 .scan-status { margin: 0; font-weight: 600; }
 .scan-nebenzeile { margin: 2px 0 0; display: flex; gap: 14px; font-size: 0.84rem; color: var(--text-2); }

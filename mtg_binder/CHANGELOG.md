@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.69.0
+- **Bulk-Scan: Warnung bei unscharfen Fotos.** Die PC-Erkennung misst jetzt bei jedem Scan-Foto, wie scharf die
+  Karte ist. Sind zwei der letzten drei Fotos unscharf, erscheint oben über dem Kamerabild ein Hinweis, dass du
+  zum Scharfstellen auf das Kamerabild tippen und Abstand und Licht prüfen sollst. Der Scan läuft dabei weiter, und
+  der Hinweis verschwindet wieder, sobald die Fotos scharf sind. In einer Messung an rund 4.000 eigenen Scans war
+  unter dieser Grenze mehr als die Hälfte der Karten unsicher, darüber nur 2 bis 6 %.
+- Karten aus einem unscharfen Foto zeigen in der Prüfansicht die Marke „Foto unscharf“, damit du weißt, warum sie
+  gefragt werden. Das Statistikfenster der PC-Erkennung zählt unscharfe Fotos je Durchgang und zeigt denselben
+  Hinweis.
+- Die Datenbank wird beim Start auf Version 27 gebracht. Die neue PC-Erkennung lädt sich von selbst nach.
+
 ## 0.68.0
 - **The List oder Original: Die App lernt aus deinen Entscheidungen.** Bei der Frage, ob eine Karte aus The List
   stammt, zeigt die Prüfansicht jetzt zwei Knöpfe, „Original“ und „The List“. Hast du an derselben Stelle schon

@@ -92,6 +92,10 @@ Fehlt es beim Bulk-Scan eindeutig, bleibt dir die Rückfrage erspart. Bleibt sie
 „Original oder The List?“ und schlägt dir vor, was du an derselben Stelle bisher meistens gewählt hast; entscheiden
 musst du aber selbst.
 
+Wird die Kamera unscharf, merkt die App das schon nach wenigen Karten: Sind zwei der letzten drei Fotos unscharf,
+erscheint über dem Kamerabild ein Hinweis, dass du neu scharfstellen sollst. Karten aus unscharfen Fotos sind in der
+Prüfansicht markiert.
+
 Foils erkennt die App am kleinen Stern in der Fußzeile, der bei Foil-Karten seit 2014 den Punkt zwischen Set-Kürzel
 und Sprache ersetzt. Sieht sie einen Stern an einer Karte, die nicht als Foil markiert ist, bekommt die Karte die
 Marke „Foil?“; liest sie in einem Foil-Durchgang einen Punkt, heißt die Marke „Kein Foil?“. Die App entscheidet

@@ -202,6 +202,11 @@ function fallDom(fall, opt) {
     tafel.append(el('p', 'pruef-fhinweis',
       `<strong>${stern ? 'Foil?' : 'Kein Foil?'}</strong> ${stern ? 'Stern' : 'Punkt'} in der Fußzeile gelesen`));
   }
+  // Warnung bei unscharfen Fotos (15.12.2026): Marke an der Karte, damit klar ist, warum gefragt wird
+  if (k && !k.geprueft && gruendeListe(fall.gruende).some((g) => g.startsWith('Foto unscharf'))) {
+    tafel.append(el('p', 'pruef-fhinweis pruef-unscharf',
+      '<strong>Foto unscharf</strong> Das Foto dieser Karte war unscharf. Prüfe Name und Druck genau.'));
+  }
   if (fall.the_list && !k?.geprueft) tafel.append(el('p', 'pruef-fhinweis pruef-thelist', theListText(fall.the_list)));
   const adresse = ortAdresse(fall);
   tafel.append(el('p', 'pruef-ort',

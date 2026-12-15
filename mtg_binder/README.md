@@ -12,7 +12,7 @@ Karte, und du blätterst digital durch deine Binder.
 Deine Binder stehen als Buchrücken in einem digitalen Regal, und du kannst sie aufschlagen und durchblättern wie die
 echten. Für deinen Bulk gibt es Kisten, die du mit dem Handy über einem Kartenauswurf in einem Rutsch einscannst und
 nach deinen eigenen Regeln sortieren lässt. Beim Scannen siehst du sofort, was die letzte Karte und der ganze
-Durchgang wert sind. Gesucht wird wie bei Scryfall, etwa mit `t:goblin o:haste`, und jede
+Durchgang wert sind, und die App warnt dich, sobald die Fotos unscharf werden. Gesucht wird wie bei Scryfall, etwa mit `t:goblin o:haste`, und jede
 Karte zeigt dir ihren englischen Kartentext. Bei der Frage, ob eine Karte aus The List stammt, schlägt dir die App
 vor, was du an derselben Stelle bisher meistens gewählt hast.
 

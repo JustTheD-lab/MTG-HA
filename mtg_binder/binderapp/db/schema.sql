@@ -229,6 +229,7 @@ CREATE TABLE IF NOT EXISTS scan_foto (
     aufgenommen   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now')),
     geaendert     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now')),
     ausschnitt    TEXT,                      -- ab Version 14: Bildschlüssel des Ausschnitts, z. B. scan-12_z1s1
+    schaerfe      REAL,                      -- ab Version 27: Schärfe der Karte (Varianz des Laplace, PC-Erkennung)
     UNIQUE (durchgang_id, nummer)
 );
 
@@ -560,4 +561,4 @@ CREATE INDEX IF NOT EXISTS i_umraeum_nutzer   ON umraeum_haken(nutzer_id);
 -- ab Version 23: Kaufliste
 CREATE INDEX IF NOT EXISTS i_kauf_produkt_cm  ON kauf_produkt(cardmarket_id);
 
-PRAGMA user_version = 26;
+PRAGMA user_version = 27;

@@ -16,6 +16,7 @@ from pathlib import Path
 from binderapp.db.datenbank import ANZAHL_MAX, aendern, einfuegen, schreiben, version
 from binderapp.db.importieren import Tasche, karte_felder, schreibe_taschen
 from binderapp.db.seiten import raster_masse
+from binderapp.scan import schaerfe
 
 # Stand der Erkennung, mit dem hochgeladene Fotos jetzt erkannt werden (abgenommen am 29.10.2026, Sprachkorrektur).
 # Der erste Import (importieren.ERKENNUNG = c804be1) behält seinen eigenen Stand.
@@ -240,6 +241,10 @@ def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | Non
     trenner = e.get("fuss_trenner") or ""
     hinweis = (("kein_foil" if trenner == "punkt" else None) if foil else ("foil" if trenner == "stern" else None)) \
         if v25 else None
+    # Warnung bei unscharfen Fotos (ab Version 27): Schärfe je Foto; sie entscheidet nichts an der Karte
+    v27 = version(con) >= 27
+    wert = schaerfe.wert(e.get("schaerfe"))
+    unscharf = schaerfe.ist_unscharf(wert)
     kid, zusammen = None, False
     if e.get("status") == "sicher" and e.get("scryfall_id") and hinweis is None:
         z = con.execute(
@@ -256,6 +261,8 @@ def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | Non
         felder.pop("foil_hinweis", None)
         if version(con) < 26:
             felder.pop("plst_wert", None)
+        if v27 and unscharf:   # Marke an der Karte: die Prüfansicht zeigt, warum gefragt wird
+            felder["gruende"] = "; ".join(g for g in (felder.get("gruende"), schaerfe.grund(wert)) if g)
         if hinweis:
             felder["foil_hinweis"] = hinweis
         if foil:
@@ -263,6 +270,8 @@ def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | Non
         kid = einfuegen(con, nutzer, QUELLE, "karte", {**felder, "kiste_id": kiste, "quelle": "scan", **offen})
     # ab Version 14: der Ausschnitt, nach dem bestimmt wurde (die Prüfansicht zeigt ihn als „Mein Foto“)
     ausschnitt = {"ausschnitt": tasche.satz} if version(con) >= 14 else {}
+    if v27 and wert is not None:
+        ausschnitt["schaerfe"] = round(wert, 1)
     aendern(con, nutzer, QUELLE, "scan_foto", scan_id,
             {"status": "erkannt", "karte_id": kid, "fehler": None, "erkennung": ERKENNUNG, **ausschnitt})
     return {"karte_id": kid, "name": e["name"], "status": e["status"], "zusammengefasst": zusammen, "kiste_id": kiste}

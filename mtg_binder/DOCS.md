@@ -106,6 +106,12 @@ eindeutig, gilt die Karte als sicheres Original. Ist sie sich nicht sicher, frag
 fünfmal entschieden, steht deine häufigere Wahl als Hauptknopf vorne, und darüber steht, wie oft du dich wofür
 entschieden hast. Die Entscheidung triffst immer du; die Grenze für das sichere Original ändert sich nie von selbst.
 
+**Unscharfe Fotos:** Die Erkennung misst bei jedem Scan-Foto, wie scharf die Karte ist. Sind zwei der letzten drei
+Fotos unscharf, zeigt die Scan-Seite oben über dem Kamerabild einen Hinweis. Tippe dann zum Scharfstellen auf das
+Kamerabild und prüfe Abstand und Licht; der Scan läuft dabei weiter. Karten aus einem unscharfen Foto tragen in der
+Prüfansicht die Marke „Foto unscharf“, und das Statistikfenster der PC-Erkennung zählt unscharfe Fotos je Durchgang.
+Die Warnung kommt mit dem Namen der Karte, also nur, solange die Erkennung am PC läuft.
+
 ## Sortierregeln
 
 Unter **„Sortierregeln“** (Regal, Kisten-Boden oder Scan-Eingang) legst du fest, in welche Kiste eine Karte

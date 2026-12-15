@@ -603,6 +603,8 @@ async function erkennungFolgen(a) {
         ? `${d.erkannt} erkannt${d.pruefen ? ` (${d.pruefen} zu prüfen)` : ''} · zuletzt: ${d.zuletzt}`
         : '';
       wertZeigen(a, d);
+      // Warnung bei unscharfen Fotos (15.12.2026): 2 der letzten 3 erkannten Fotos unter der Grenze; nur ein Hinweis
+      a.el.unscharf.hidden = !d.unscharf;
       if (d.neu.length) {
         bis = Math.max(bis, ...d.neu.map((f) => f.nummer));
         zeitenMelden(a, d.neu);
@@ -678,6 +680,8 @@ export async function zeigen(wurzel) {
         <video class="scan-video" playsinline muted autoplay></video>
         <div class="scan-rahmen" style="display:none"></div>
         <img class="scan-letztes" alt="Letztes Foto" hidden>
+        <p class="scan-unscharf" role="alert" hidden><strong>Die letzten Fotos sind unscharf.</strong>
+          Tippe zum Scharfstellen auf das Kamerabild und prüfe Abstand und Licht.</p>
       </div>
       <div class="scan-info">
         <p class="scan-status" role="status"></p>
@@ -707,7 +711,7 @@ export async function zeigen(wurzel) {
     el: {
       buehne: q('.scan-buehne'), rahmen: q('.scan-rahmen'), letztes: q('.scan-letztes'), zaehler: q('.scan-zaehler'),
       warten: q('.scan-warten'), fps: q('.scan-fps'), status: q('.scan-status'), messwerte: q('.scan-messwerte'),
-      erkannt: q('.scan-erkannt'), wert: q('.scan-wert'),
+      erkannt: q('.scan-erkannt'), wert: q('.scan-wert'), unscharf: q('.scan-unscharf'),
       fehler: q('.scan-fehler'), pause: q('.scan-pause'), verwerfen: q('.scan-verwerfen'), lampe: q('.scan-lampe'),
       fertig: q('.scan-fertig'), fort: q('.scan-neu-durchgang'), start: q('.scan-los'), start_: q('.scan-start'),
       lauf: q('.scan-lauf'), fehlerStart: q('.scan-fehler-start'),
