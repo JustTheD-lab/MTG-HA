@@ -50,11 +50,12 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
 from binderapp.addon import pc_version
-from binderapp.db import erkennung
+from binderapp.db import erkennung, leeren
 from binderapp.db.datenbank import schreiben, verbinden, version
 from binderapp.preise import zeitplan
 from binderapp.sortieren import einsortieren
 from binderapp.web.scan import scan_aktiv
+from binderapp.web.bildablage import Vorschaubestand
 from binderapp.web.speicher import MELDUNG, Speicher
 
 NUTZER = 1
@@ -69,6 +70,7 @@ STARTPAKET_HOECHSTENS = 1024 * 1024 * 1024
 STARTPAKET_DATEIEN = ("emb_karte.npy", "emb_kunst.npy", "klein.npy", "phash.npy", "meta.csv", "namen.csv", "info.json")
 HOLEN_HOECHSTENS = 16
 WARTEN_HOECHSTENS = 25   # Sekunden, die /pc/warten höchstens offen bleibt
+FEHLEND_FRIST = 25.0     # Sekunden für die Suche nach fehlenden Vorschaubildern (der PC wartet 30)
 WARTEN_TAKT = 0.2        # Sekunden zwischen zwei Blicken in die Datenbank während des Wartens
 
 log = logging.getLogger("binderapp.pc")
@@ -205,6 +207,8 @@ def erstellen(daten: Path, fotos: Path, bilder: Path, katalog: Path | None, spei
     datenbank = daten / "binder.sqlite"
     speicher = speicher or Speicher(bilder, fotos, daten)
     katalog = Path(katalog) if katalog else daten / "katalog.sqlite"
+
+    vorschauen = Vorschaubestand(bilder / "scryfall", BREITEN[:2])
 
     def schreibvorgang(arbeit):
         with closing(verbinden(datenbank)) as con, schreiben(con):
@@ -495,10 +499,14 @@ def erstellen(daten: Path, fotos: Path, bilder: Path, katalog: Path | None, spei
             with closing(verbinden(datenbank, nur_lesen=True)) as con:
                 ids = [z[0] for z in con.execute(
                     "SELECT DISTINCT lower(bild) FROM karte WHERE nutzer_id = ? AND bild IS NOT NULL", (NUTZER,))]
-            ordner = bilder / "scryfall"
-            return [i for i in ids if RE_SCRYFALL.fullmatch(i or "")
-                    and not all((ordner / f"{i}_{b}.webp").is_file() for b in BREITEN[:2])][:500]
-        return JSONResponse({"scryfall": await run_in_threadpool(lesen)})
+                return [i for i in ids if RE_SCRYFALL.fullmatch(i or "")], leeren.bildstand(con)
+        ids, geleert = await run_in_threadpool(lesen)
+        try:   # Bei langsamem Laufwerk läuft die Suche weiter, ihr Ergebnis gilt bei der nächsten Nachfrage
+            fehlt = await speicher.lesen(lambda: vorschauen.fehlend(ids, geleert), FEHLEND_FRIST)
+        except OSError as f:
+            log.info("Fehlende Vorschaubilder nicht gesucht: %s", f)
+            raise Fehler("Die Vorschaubilder lassen sich gerade nicht prüfen, das Netzlaufwerk antwortet nicht.", 503)
+        return JSONResponse({"scryfall": fehlt[:500]})
 
     async def katalog_neu(request):
         """Neuheiten des täglichen Scryfall-Abgleichs für den PC (nur das Add-on fragt Scryfall)."""
@@ -673,7 +681,7 @@ def erstellen(daten: Path, fotos: Path, bilder: Path, katalog: Path | None, spei
         Route("/pc/fertig/{id:int}", geschuetzt(fertig, braucht_speicher="fotos"), methods=["POST"]),
         Route("/pc/fehler/{id:int}", geschuetzt(fehlgeschlagen), methods=["POST"]),
         Route("/pc/bild/{art}/{datei}", geschuetzt(bild, braucht_speicher="bilder"), methods=["PUT"]),
-        Route("/pc/bilder/fehlend", geschuetzt(bilder_fehlend)),
+        Route("/pc/bilder/fehlend", geschuetzt(bilder_fehlend, braucht_speicher="bilder")),
         Route("/pc/katalog", geschuetzt(katalog_ersetzen), methods=["PUT"]),
         Route("/pc/katalog", geschuetzt(katalog_holen), methods=["GET"]),
         Route("/pc/startpaket", geschuetzt(startpaket_stand, braucht_speicher="bilder")),

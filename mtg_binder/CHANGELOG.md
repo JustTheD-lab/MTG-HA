@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.69.1
+- **Bilder laden auch dann, wenn das Netzlaufwerk hängt.** Antwortet das Netzlaufwerk nicht innerhalb von fünf
+  Sekunden, zeigt die App das Bild von Scryfall, statt lange auf eine leere Karte zu warten. Danach fragt sie das
+  Laufwerk für eine Viertelminute nicht mehr und probiert es dann von selbst wieder. Deine eigenen Fotos und die
+  Vorschauen der Scan-Fotos gibt es nur auf dem Netzlaufwerk, sie fehlen so lange.
+- Ein hängendes Netzlaufwerk bremst die App nicht mehr aus: Regal, Suche und die Verbindung zur PC-Erkennung
+  antworten weiter wie gewohnt. Der Hinweis „Netzlaufwerk nicht erreichbar“ erscheint jetzt auch in diesem Fall, und
+  Hochladen und Scannen sind so lange gesperrt.
+- Die App greift deutlich seltener auf das Netzlaufwerk zu. Sie merkt sich, welche Vorschaubilder schon da sind, statt
+  alle zwei Minuten jedes einzelne zu prüfen.
+
 ## 0.69.0
 - **Bulk-Scan: Warnung bei unscharfen Fotos.** Die PC-Erkennung misst jetzt bei jedem Scan-Foto, wie scharf die
   Karte ist. Sind zwei der letzten drei Fotos unscharf, erscheint oben über dem Kamerabild ein Hinweis, dass du

@@ -89,6 +89,21 @@ class Helfer:
     def bilder_ok(self) -> bool:
         return self.speicher is None or self.speicher.bilder_ok()
 
+    def vorschau_setzen(self, eintraege) -> None:
+        """Setzt `vorschau` je Eintrag mit `scryfall_id`: Gibt es ein Vorschaubild? Ohne eines (oder wenn das
+        Netzlaufwerk nicht antwortet) lädt die Oberfläche gleich das Bild von Scryfall."""
+        ids = {e["scryfall_id"] for e in eintraege if e.get("scryfall_id")}
+        ordner = self.bilder / "scryfall"
+
+        def suchen():
+            return {i for i in ids if (ordner / f"{i}_200.webp").is_file()}
+        try:
+            da = suchen() if self.speicher is None else self.speicher.zugriff(suchen)
+        except OSError:
+            da = set()
+        for e in eintraege:
+            e["vorschau"] = e.get("scryfall_id") in da
+
     def sichern(self) -> Path:
         """Sichert die Datenbank (vor Listen-Import und Abzug); im Add-on danach ältere Sicherungen weg."""
         ziel = datenbank_sichern(self.datenbank, self.sicherungen)

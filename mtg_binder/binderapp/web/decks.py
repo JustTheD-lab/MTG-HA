@@ -169,9 +169,7 @@ def routen(h) -> list[Route]:
             # Commander-Bewertung (ab Version 24): Legalität, Mindest-Bracket, Kombos (fragt bei Bedarf im Hintergrund)
             a["bewertung"] = (kombos.bewerten(con, h.katalog, a, a["karten"], h.schreibvorgang)
                               if version(con) >= kombos.AB_VERSION else None)
-        ordner = h.bilder / "scryfall"   # ohne Vorschaubild lädt die Oberfläche gleich das Bild von Scryfall
-        for z in a["karten"]:
-            z["vorschau"] = bool(z["scryfall_id"]) and (ordner / f"{z['scryfall_id']}_200.webp").is_file()
+        h.vorschau_setzen(a["karten"])
         return JSONResponse({**a, "fehlt_text": abgleich.fehlt_text(a)})
 
     @lesend
@@ -292,18 +290,13 @@ def routen(h) -> list[Route]:
             return arbeit(con)
         return run_in_threadpool(h.schreibvorgang, mit_pruefung)
 
-    def _bild_hinweis(eintraege) -> None:
-        ordner = h.bilder / "scryfall"
-        for e in eintraege:
-            e["vorschau"] = bool(e.get("scryfall_id")) and (ordner / f"{e['scryfall_id']}_200.webp").is_file()
-
     @lesend
     def entnahme(request):
         with closing(h.db()) as con:
             _ab_version_7(con)
             p = bau.plan(con, h.nutzer, _deck_id(request))
         for g in p["gruppen"]:
-            _bild_hinweis(g["eintraege"])
+            h.vorschau_setzen(g["eintraege"])
         return JSONResponse(p)
 
     @h.schreibend
@@ -324,7 +317,7 @@ def routen(h) -> list[Route]:
         with closing(h.db()) as con:
             _ab_version_7(con)
             liste = bau.alternativen(con, h.nutzer, _deck_id(request), int(roh))
-        _bild_hinweis(liste)
+        h.vorschau_setzen(liste)
         return JSONResponse({"alternativen": liste})
 
     @h.schreibend
@@ -358,7 +351,7 @@ def routen(h) -> list[Route]:
         with closing(h.db()) as con:
             _ab_version_7(con)
             p = bau.zerlegen_plan(con, h.nutzer, _deck_id(request), ids)
-        _bild_hinweis(p["karten"])
+        h.vorschau_setzen(p["karten"])
         return JSONResponse(p)
 
     @h.schreibend

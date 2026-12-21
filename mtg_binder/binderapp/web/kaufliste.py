@@ -68,14 +68,13 @@ def routen(h) -> list[Route]:
     async def liste(request):
         def lesen():
             with closing(h.db()) as con:
-                return kaufliste.liste(con, h.nutzer)
+                a = kaufliste.liste(con, h.nutzer)
+            h.vorschau_setzen(a["karten"])   # hier im Thread, nie in der Ereignisschleife
+            return a
         try:
             a = await run_in_threadpool(lesen)
         except Fehler as f:
             return fehler(str(f), f.status)
-        ordner = h.bilder / "scryfall"   # ohne Vorschaubild lädt die Oberfläche das Bild von Scryfall
-        for p in a["karten"]:
-            p["vorschau"] = bool(p["scryfall_id"]) and (ordner / f"{p['scryfall_id']}_200.webp").is_file()
         return JSONResponse(a)
 
     @h.schreibend

@@ -441,7 +441,6 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
     """Routen der Prüfansicht. `bilder`: Ordner der lokalen Scryfall-Bilder (Standard `h.bilder_pfad`, falls der
     Helfer so etwas hat, sonst `katalog.STANDARD_BILDER`)."""
     bilder_ordner = Path(bilder or getattr(h, "bilder_pfad", None) or katalog_paket.STANDARD_BILDER)
-    vorschau_ordner = h.bilder / "scryfall"
 
     def fall(con, **kennung):
         kat = h.katalog()
@@ -507,8 +506,7 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
             except Fehler as f:
                 return fehler(str(f), f.status)
             liste = suche.drucke(kat, oracle_id)
-        for druck in liste:
-            druck["vorschau"] = (vorschau_ordner / f"{druck['scryfall_id']}_200.webp").is_file()
+        h.vorschau_setzen(liste)
         return JSONResponse({"verfuegbar": True, "drucke": liste})
 
     def bild(request):

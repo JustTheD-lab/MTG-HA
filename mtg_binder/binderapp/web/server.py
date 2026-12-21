@@ -67,6 +67,7 @@ from binderapp.web import (abzug, bearbeiten, dashboard, decks, hochladen, kaufl
                            proxy, pruefen, regeln, sammlung, scan, scryfallsuche, secretlair, sets, verwaltung)
 from binderapp.web.anmeldung import COOKIE, DAUER, Anmeldung
 from binderapp.web.helfer import Helfer
+from binderapp.web.bildablage import Bildablage
 from binderapp.web.speicher import MELDUNG as MELDUNG_SPEICHER
 from binderapp.web.speicher import Speicher
 
@@ -741,7 +742,7 @@ def erstellen(daten: Path = STANDARD_DATEN, fotos: Path | None = None, konfig: P
 
     app = Starlette(exception_handlers={OverflowError: zu_gross}, routes=[
         Mount("/api", app=GZipMiddleware(api, minimum_size=500)),
-        Mount("/bilder", app=StaticFiles(directory=bilder, check_dir=False)),
+        Mount("/bilder", app=Bildablage(bilder, speicher)),
         Mount("/", app=GZipMiddleware(StaticFiles(directory=STATISCH, html=True), minimum_size=500)),
     ])
     app = Zwischenspeicher(app)
@@ -764,7 +765,8 @@ class Wache:
 
 
 class Zwischenspeicher:
-    """Setzt Cache-Control: Bilder ändern sich nie (eine Woche), alles andere mit Rückfrage (ETag)."""
+    """Setzt Cache-Control: Bilder ändern sich nie (eine Woche), alles andere mit Rückfrage (ETag). Fehlende Bilder
+    merkt sich der Browser nicht, sonst bliebe es nach einem Ausfall des Netzlaufwerks eine Woche beim Ersatz."""
 
     def __init__(self, app):
         self.app = app
@@ -772,10 +774,13 @@ class Zwischenspeicher:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        wert = b"public, max-age=604800" if scope["path"].startswith("/bilder/") else b"no-cache"
+        bild = scope["path"].startswith("/bilder/")
 
         async def senden(nachricht):
             if nachricht["type"] == "http.response.start":
+                wert = b"no-cache"
+                if bild:
+                    wert = b"public, max-age=604800" if nachricht["status"] in (200, 304) else b"no-store"
                 nachricht["headers"] = [*nachricht.get("headers", []), (b"cache-control", wert)]
             await send(nachricht)
 

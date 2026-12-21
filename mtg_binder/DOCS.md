@@ -272,8 +272,9 @@ für Casual und Playtesting gedacht und bleiben als Proxy erkennbar.
 | Proxy-Druck: eigene Rückseiten | im Add-on (`/data/proxy/rueckseiten`), in den Backups |
 | Proxy-Druck: Bilder-Cache und PDFs | auf dem Netzlaufwerk unter `proxy/bilder/` (höchstens 2 GB) und `proxy/pdf/` (die letzten 50) |
 
-Ist das Netzlaufwerk nicht erreichbar, kannst du weiter blättern, suchen und prüfen, nur ohne Bilder.
-Hochladen ist dann gesperrt, oben steht ein Hinweis.
+Ist das Netzlaufwerk nicht erreichbar oder antwortet es länger als fünf Sekunden nicht, kannst du weiter blättern,
+suchen und prüfen. Die Kartenbilder kommen dann von Scryfall, deine eigenen Fotos fehlen so lange. Hochladen und
+Scannen sind gesperrt, oben steht ein Hinweis.
 
 ## Verwaltung
 
