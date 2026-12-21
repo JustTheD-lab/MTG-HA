@@ -15,7 +15,8 @@ Lesen (offen wie die übrigen Leseroutten, nur für den Nutzer `h.nutzer`):
 Schreiben (nur angemeldet, über `h.schreibend`); jeder Bedienschritt trägt eine neue Kennung
 `schritt` in allen seinen Historienzeilen (Quelle „nutzer“); die Antwort ist der aktualisierte Fall
 oder {"entfernt": true, …}, jeweils mit `schritt` (null, wenn nichts zu ändern war):
-  POST   /api/karte/{id}/bestaetigen       geprueft = 1
+  POST   /api/karte/{id}/bestaetigen       geprueft = 1; fehlt der Druck, trägt es den einzigen Druck der Karte ein
+                                           oder ändert nichts und antwortet mit {"druck_waehlen": true, …}
   POST   /api/karte/{id}/druck             {scryfall_id, sprache?, foil?}  (nur mit Katalog, sonst 409)
   PATCH  /api/karte/{id}                   {anzahl?, foil?, sprache?}
   DELETE /api/karte/{id}                   Karte entfernen (die Tasche wird „leer“)
@@ -27,7 +28,8 @@ Ein Fall ist ein Wörterbuch mit `art` (karte|tasche), `karte_id`, `tasche_id`, 
 `karte` (Felder der Karte oder null), `tasche` (id, inhalt, zeile, spalte oder null), `ausschnitt`
 (eigenes Foto), `bild` (Scryfall-Bildschlüssel), `gruende` (Rohtext der Erkennung), `kartendaten`
 (Zeile aus der Tabelle gleichen Namens oder null), `rueckgaengig` (Text des letzten zurücknehmbaren
-Schritts oder null) und `katalog` (Druckwahl möglich).
+Schritts oder null), `katalog` (Druckwahl möglich) und `druck_fehlt` (nur der Name ist erkannt:
+{"anzahl": n, "einziger": Druck oder null}, sonst null).
 
 Rückgängig: Es zählen nur Schritte mit Quelle „nutzer“ und Kennung (also nie Erkennung, Import oder
 Prüfliste). Ein Rückgängig ist selbst kein zurücknehmbarer Schritt; mehrfaches Rückgängig geht
@@ -202,6 +204,11 @@ def _karte_dict(k) -> dict:
     }
 
 
+def _druck_felder(daten: dict) -> dict:
+    """Felder der Karte zu einem Druck aus dem Katalog; der Nutzer hat ihn bestätigt oder gewählt."""
+    return {**{s: daten[s] for s in ("scryfall_id", "oracle_id", "name", "set_code", "nummer", "bild")}, "geprueft": 1}
+
+
 def _hinweis_geklaert(k, felder: dict) -> dict:
     """Setzt der Nutzer Foil selbst, ist ein offener Foil-Hinweis (Foil am Stern, ab Version 25) geklärt."""
     if "foil" in felder and "foil_hinweis" in k.keys() and k["foil_hinweis"]:
@@ -368,6 +375,39 @@ def the_list_frage(con, kat, nutzer: int, antwort: dict) -> dict | None:
             "wert": k.get("plst_wert")}
 
 
+# Nur der Name erkannt (Meldung des Nutzers, 21.12.2026): Solche Karten haben weder Bild noch Preis. „Stimmt“ bestätigte
+# bis dahin nur den Namen, und die Karte verschwand ohne Druck aus der Warteschlange.
+OHNE_DRUCK = "COALESCE(scryfall_id, '') = '' AND COALESCE(set_code, '') = ''"
+
+
+def ohne_druck(k) -> bool:
+    return not k["scryfall_id"] and not k["set_code"]
+
+
+def druck_fehlt(kat, k) -> dict | None:
+    """Zu einer Karte ohne Druck: Zahl der möglichen Drucke und der Druck, wenn es nur einen gibt; sonst None."""
+    if not ohne_druck(k):
+        return None
+    liste = suche.drucke(kat, k["oracle_id"]) if k["oracle_id"] else []
+    return {"anzahl": len(liste), "einziger": liste[0] if len(liste) == 1 else None}
+
+
+def ohne_druck_vorlegen(con) -> int:
+    """Add-on beim Start: bestätigte Karten ohne Druck wieder in die Warteschlange stellen. War das Bestätigen der letzte
+    Schritt der Karte, wird genau er zurückgenommen, sonst nur `geprueft`. Gibt die Zahl der Karten zurück; läuft in der
+    Transaktion des Aufrufers."""
+    karten = con.execute(f"SELECT id, nutzer_id FROM karte WHERE geprueft = 1 AND status IN ('unsicher', 'name_sicher')"
+                         f" AND {OHNE_DRUCK} ORDER BY id").fetchall()
+    for k in karten:
+        letzter = _letzter_schritt(con, k["nutzer_id"], karte_id=k["id"])
+        nur_bestaetigt = letzter is not None and len(letzter[1]) == 1 and _json(letzter[1][0]["neu"]) == {"geprueft": 1}
+        if nur_bestaetigt:
+            _zuruecknehmen(con, k["nutzer_id"], letzter[0], letzter[1])
+        else:
+            aendern(con, k["nutzer_id"], "druck_fehlt", "karte", k["id"], {"geprueft": 0}, schritt=_neuer_schritt())
+    return len(karten)
+
+
 def _katalog_da(h) -> bool:
     kat = h.katalog()
     if kat is None:
@@ -449,6 +489,8 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
             with closing(kat):
                 if antwort is not None:
                     antwort["the_list"] = the_list_frage(con, kat, h.nutzer, antwort)
+                    k = antwort["karte"]
+                    antwort["druck_fehlt"] = druck_fehlt(kat, {**k, "set_code": k["set"]}) if k else None
         return antwort
 
     # -------------------------------------------------------- Lesen
@@ -532,14 +574,31 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
 
     async def bestaetigen(request):
         karte_id = _id(request, "Karte")
+        ergaenzt = []
 
         def arbeit(con):
-            _karte_holen(con, h.nutzer, karte_id)
+            k = _karte_holen(con, h.nutzer, karte_id)
+            felder, daten = {"geprueft": 1}, None
+            kat = h.katalog() if ohne_druck(k) else None   # ohne Katalog bleibt es beim Namen
+            if kat is not None:
+                with closing(kat):
+                    einziger = druck_fehlt(kat, k)["einziger"]
+                    daten = kartendaten.nachschlagen(kat, einziger["scryfall_id"]) if einziger else None
+                if daten is None:   # mehrere Drucke oder keiner gefunden: der Nutzer wählt
+                    return {**fall(con, karte_id=karte_id), "druck_waehlen": True, "schritt": None}
+                felder = _druck_felder(daten)
             schritt = _neuer_schritt()
-            aendern(con, h.nutzer, QUELLE, "karte", karte_id, {"geprueft": 1}, schritt=schritt)
+            aendern(con, h.nutzer, QUELLE, "karte", karte_id, felder, schritt=schritt)
+            if daten is not None:
+                kartendaten.schreiben(con, daten)
+                ergaenzt.append(karte_id)
             einsortiert = einsortieren.einsortieren(con, h.nutzer, [karte_id], schritt=schritt)  # Scan-Eingang
-            return _mit_schritt(con, {**fall(con, karte_id=karte_id), "einsortiert": einsortiert}, schritt)
-        return await schreiben(arbeit)
+            return {**_mit_schritt(con, {**fall(con, karte_id=karte_id), "einsortiert": einsortiert}, schritt),
+                    "druck_ergaenzt": daten is not None}
+        antwort = await schreiben(arbeit)
+        if ergaenzt:
+            zeitplan.anstossen()   # Add-on: Preis des ergänzten Drucks bald nachtragen
+        return antwort
 
     async def druck(request):
         karte_id = _id(request, "Karte")
@@ -566,9 +625,7 @@ def routen(h, bilder: Path | None = None) -> list[Route]:
         def arbeit(con):
             k = _karte_holen(con, h.nutzer, karte_id)
             schritt = _neuer_schritt()
-            felder = {"scryfall_id": daten["scryfall_id"], "oracle_id": daten["oracle_id"], "name": daten["name"],
-                      "set_code": daten["set_code"], "nummer": daten["nummer"], "bild": daten["bild"],
-                      "geprueft": 1}
+            felder = _druck_felder(daten)
             if sprache is not None:
                 felder["sprache"] = sprache
             if foil is not None:

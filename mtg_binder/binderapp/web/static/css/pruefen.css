@@ -234,7 +234,7 @@ button.pruef-karte:focus-visible { outline: 2px solid var(--messing); outline-of
 
 
 /* Hinweis der Erkennung zu Foil (Foil am Stern), unter der Statuszeile */
-.pruef-fhinweis.pruef-thelist, .pruef-fhinweis.pruef-unscharf { display: block; }
+.pruef-fhinweis.pruef-thelist, .pruef-fhinweis.pruef-unscharf, .pruef-fhinweis.pruef-ohnedruck { display: block; }
 .pruef-fhinweis {
   display: inline-block; margin: 0 0 10px; padding: 2px 10px; border: 1px solid var(--messing); border-radius: 10px;
   background: rgba(200, 160, 70, 0.14); color: var(--messing-hell); font-size: 0.86rem;

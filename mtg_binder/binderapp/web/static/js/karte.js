@@ -39,7 +39,8 @@ const HAUPTTYPEN = {
   artefakt: 'Artefakt', verzauberung: 'Verzauberung', schlacht: 'Schlacht', land: 'Land', sonstige: 'Sonstiges',
 };
 const FARBEN = { W: 'Weiß', U: 'Blau', B: 'Schwarz', R: 'Rot', G: 'Grün' };
-const QUELLEN = { erkennung: 'Erkennung', pruefliste: 'Prüfliste', zuordnung: 'Zuordnung', nutzer: 'Nutzer', manabox: 'ManaBox-Import' };
+const QUELLEN = { erkennung: 'Erkennung', pruefliste: 'Prüfliste', zuordnung: 'Zuordnung', nutzer: 'Nutzer', manabox: 'ManaBox-Import',
+  druck_fehlt: 'Druck fehlte' };
 const AKTIONEN = { angelegt: 'angelegt', geaendert: 'geändert', geloescht: 'gelöscht' };
 const ERKENNUNG = { sicher: 'sicher', name_sicher: 'Name sicher, Druck offen', unsicher: 'unsicher' };
 const FELDER = {

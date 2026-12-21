@@ -131,7 +131,9 @@ function figur(art, fall, opt) {
     karte = el('div', 'pruef-karte');
   }
   karte.append(rahmen);
-  bildSetzen(rahmen, art, art === 'foto' ? fall.ausschnitt : k?.bild, name, fall.ort?.art === 'kiste');
+  // Ohne Druck: das Bild des einzigen möglichen Drucks zeigen, denn den trägt „Stimmt“ ein
+  const bild = k?.bild || fall.druck_fehlt?.einziger?.scryfall_id;
+  bildSetzen(rahmen, art, art === 'foto' ? fall.ausschnitt : bild, name, fall.ort?.art === 'kiste');
   f.append(karte, el('figcaption', 'etikett pruef-unterschrift', art === 'foto' ? 'Mein Foto' : 'Scryfall-Bild'));
   return f;
 }
@@ -152,6 +154,14 @@ function theListText(t) {
   if (gesamt && !t.vorschlag) text += ' Noch keine Vorauswahl.';
   const wert = typeof t.wert === 'number' ? ` Symbolwert ${t.wert.toFixed(2).replace('.', ',')}.` : '';
   return `<strong>The List oder Original?</strong> ${esc(text + wert)}`;
+}
+
+/** Nur der Name ist erkannt: sagt vorher, was „Stimmt“ mit dem fehlenden Druck macht. */
+function ohneDruckText({ anzahl, einziger }) {
+  const text = einziger
+    ? `Es gibt nur einen: ${einziger.set_name} (${String(einziger.set_code).toUpperCase()}) Nr. ${einziger.nummer}. „Stimmt“ trägt ihn ein.`
+    : `${anzahl ? `Es gibt ${anzahl} Drucke.` : 'Im Katalog wurde keiner gefunden.'} „Stimmt“ öffnet die Druckauswahl.`;
+  return `<strong>Druck fehlt</strong> ${esc(text)}`;
 }
 
 function fallDom(fall, opt) {
@@ -207,6 +217,7 @@ function fallDom(fall, opt) {
     tafel.append(el('p', 'pruef-fhinweis pruef-unscharf',
       '<strong>Foto unscharf</strong> Das Foto dieser Karte war unscharf. Prüfe Name und Druck genau.'));
   }
+  if (fall.druck_fehlt) tafel.append(el('p', 'pruef-fhinweis pruef-ohnedruck', ohneDruckText(fall.druck_fehlt)));
   if (fall.the_list && !k?.geprueft) tafel.append(el('p', 'pruef-fhinweis pruef-thelist', theListText(fall.the_list)));
   const adresse = ortAdresse(fall);
   tafel.append(el('p', 'pruef-ort',
@@ -318,7 +329,10 @@ function ergebnis(antwort, text, fall, weiter) {
 
 const AKTIONEN = {
   async stimmt(f) {
-    return ergebnis(await senden(`/api/karte/${f.karte_id}/bestaetigen`), 'Als richtig bestätigt', f, true);
+    const antwort = await senden(`/api/karte/${f.karte_id}/bestaetigen`);
+    if (antwort?.druck_waehlen) return AKTIONEN.druck(f);   // nur der Name steht fest, es gibt mehrere Drucke
+    const k = antwort?.karte;
+    return ergebnis(antwort, antwort?.druck_ergaenzt ? `Bestätigt als ${String(k.set).toUpperCase()} Nr. ${k.nummer}` : 'Als richtig bestätigt', f, true);
   },
   async thelist(f) {   // The List lernen: der Zwilling aus „The List“ des erkannten Drucks
     const antwort = await senden(`/api/karte/${f.karte_id}/druck`, { daten: { scryfall_id: f.the_list.plst_id } });

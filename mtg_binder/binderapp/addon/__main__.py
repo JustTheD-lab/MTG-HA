@@ -170,6 +170,22 @@ def ausschnitte_nachtragen(db: Path, ordner: Path, warten: float = 60) -> None:
         time.sleep(warten)
 
 
+def karten_ohne_druck_vorlegen(db: Path, katalog: Path) -> None:
+    """Bestätigte Karten, von denen nur der Name feststeht, noch einmal zur Prüfung vorlegen (Wunsch des Nutzers,
+    21.12.2026). Mit Katalog ordnet „Stimmt“ seitdem immer einen Druck zu; ohne Katalog geht das nicht, also abwarten."""
+    from binderapp.web import pruefen
+    if not katalog.is_file():
+        return
+    try:
+        with closing(datenbank.verbinden(db)) as con:
+            with datenbank.schreiben(con):
+                zahl = pruefen.ohne_druck_vorlegen(con)
+        if zahl:
+            log.info("%d bestätigte Karten ohne Druck stehen wieder in der Prüfansicht.", zahl)
+    except (sqlite3.Error, pruefen.Fehler) as f:
+        log.warning("Karten ohne Druck nicht vorgelegt: %s", f)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     try:
@@ -185,6 +201,7 @@ def main() -> int:
     from binderapp.preise.zeitplan import Preisabruf
     from binderapp.web import pc, server
     app = Verteiler(server.app, pc.app, PC_PORT)
+    karten_ohne_druck_vorlegen(DATEN / "binder.sqlite", DATEN / "katalog.sqlite")
     # Preise täglich selbst holen (Entscheidung des Nutzers, 31.10.2026); die Datei bleibt lokal in /data/preise
     Preisabruf(DATEN / "binder.sqlite", DATEN / "preise", DATEN / "katalog.sqlite").start()
     # Katalog täglich mit Scryfall abgleichen, nur Neues (Wunsch des Nutzers, 04.11.2026)

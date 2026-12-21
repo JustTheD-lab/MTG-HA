@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.69.2
+- **„Stimmt“ ordnet jetzt immer einen Druck zu.** Bei manchen Scans erkennt die App nur den Namen der Karte. Hast du
+  so eine Karte mit „Stimmt“ bestätigt, blieb sie bisher ohne Bild und Preis. Gibt es nur einen Druck, siehst du ihn
+  jetzt gleich neben deinem Foto, und „Stimmt“ trägt ihn ein. Gibt es mehrere, öffnet sich die Druckauswahl.
+- Karten, die du früher ohne Druck bestätigt hast, stehen nach dem Update wieder in der Prüfansicht, damit du sie
+  vervollständigen kannst.
+
 ## 0.69.1
 - **Bilder laden auch dann, wenn das Netzlaufwerk hängt.** Antwortet das Netzlaufwerk nicht innerhalb von fünf
   Sekunden, zeigt die App das Bild von Scryfall, statt lange auf eine leere Karte zu warten. Danach fragt sie das
