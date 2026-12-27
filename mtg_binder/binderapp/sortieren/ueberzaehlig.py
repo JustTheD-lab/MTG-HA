@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 
+from binderapp.db.erkennung import TRADE_MARKE
 from binderapp.db.seiten import Fehler
 from binderapp.preise import werte
 from binderapp.sortieren.regeln import LIMIT_MAX
@@ -21,7 +22,9 @@ LIMIT_STANDARD = 4
 # Sortierung der Liste (13.12.2026, Wunsch des Nutzers): Wert der Überzähligen, Einzelpreis oder Name
 SORTIERUNGEN = ("wert", "preis", "name")
 SORTIERUNG = "wert"
-ORT_DA = "(k.kiste_id IS NOT NULL OR k.tasche_id IS NOT NULL OR k.deck_id IS NOT NULL)"
+# Was im Trade-Binder liegt, ist schon aussortiert und zählt nicht mehr mit
+ORT_DA = ("(k.kiste_id IS NOT NULL OR k.tasche_id IS NOT NULL OR k.deck_id IS NOT NULL)"
+          " AND NOT EXISTS (SELECT 1 FROM kiste tb WHERE tb.id = k.kiste_id AND tb.extern_name = '" + TRADE_MARKE + "')")
 STANDARDLAND = "(instr(COALESCE(kd.typzeile, ''), 'Basic') = 1)"
 
 SQL_GRUPPEN = """

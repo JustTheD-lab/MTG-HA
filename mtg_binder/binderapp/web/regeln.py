@@ -27,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from binderapp.db.erkennung import SCAN_MARKE
+from binderapp.db.erkennung import SCAN_MARKE, TRADE_MARKE
 from binderapp.db import schritte
 from binderapp.sortieren import einsortieren, laeufe, regeln, umraeumen
 from binderapp.web.helfer import Fehler, fehler
@@ -75,8 +75,8 @@ def routen(h) -> list[Route]:
         if not einsortieren.aktiv(con):
             return {"verfuegbar": False, "regeln": [], "kisten": [], "beschreibung": regeln.beschreibung()}
         kisten = [{"id": z["id"], "name": z["name"]} for z in con.execute(
-            "SELECT id, name FROM kiste WHERE nutzer_id = ? AND COALESCE(extern_name, '') <> ? ORDER BY regalplatz, id",
-            (h.nutzer, SCAN_MARKE))]
+            "SELECT id, name FROM kiste WHERE nutzer_id = ? AND COALESCE(extern_name, '') NOT IN (?, ?) ORDER BY regalplatz, id",
+            (h.nutzer, SCAN_MARKE, TRADE_MARKE))]
         return {"verfuegbar": True, "regeln": einsortieren.regeln_lesen(con, h.nutzer), "kisten": kisten,
                 "beschreibung": regeln.beschreibung()}
 
@@ -101,8 +101,8 @@ def routen(h) -> list[Route]:
             return {"verfuegbar": False, "scan_eingang": scan, "regeln": [], "gesamt": 0, "kisten": [],
                     "beschreibung": regeln.beschreibung()}
         kisten = [{"id": k["id"], "name": k["name"]} for k in con.execute(
-            "SELECT id, name FROM kiste WHERE nutzer_id = ? AND COALESCE(extern_name, '') <> ? ORDER BY regalplatz, id",
-            (h.nutzer, SCAN_MARKE))]
+            "SELECT id, name FROM kiste WHERE nutzer_id = ? AND COALESCE(extern_name, '') NOT IN (?, ?) ORDER BY regalplatz, id",
+            (h.nutzer, SCAN_MARKE, TRADE_MARKE))]
         stand = einsortieren.regeln_der_kiste(con, h.nutzer, kiste_id)
         return {"verfuegbar": True, "scan_eingang": scan, **stand, "kisten": kisten,
                 "beschreibung": regeln.beschreibung()}

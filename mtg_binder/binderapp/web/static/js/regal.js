@@ -242,6 +242,37 @@ function scanPlatzHtml(s) {
     + '<path d="M9 5l7 7-7 7"/></svg></button>';
 }
 
+/** Platz „Trade-Binder“: Karten zum Verkauf oder Tausch. Angemeldet immer da, sonst erst, wenn es ihn gibt. */
+function tradePlatzHtml(t) {
+  if (t?.verfuegbar !== true) return '';
+  const text = [mehrzahl(t.karten, 'Karte', 'Karten'), t.wert != null ? euro(t.wert) : '',
+    t.verkauft?.karten ? `${t.verkauft.karten} verkauft` : ''].filter(Boolean).join(' · ');
+  return `<button type="button" class="regal-sammlung trade-platz" data-kiste="${t.kiste_id ?? ''}"`
+    + ` aria-label="${esc(t.name)}, ${esc(text)}"${t.kiste_id == null && !angemeldet() ? ' hidden' : ''}>`
+    + `<span class="regal-sammlung-etikett">${esc(t.name)}</span>`
+    + `<span class="regal-sammlung-zahlen etikett">${esc(text)}</span>`
+    + '<svg class="regal-sammlung-pfeil" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"'
+    + ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+    + '<path d="M9 5l7 7-7 7"/></svg></button>';
+}
+
+/** Öffnet den Trade-Binder; beim ersten Mal legt ihn der Server an. */
+async function tradeOeffnen(knopf) {
+  let id = Number(knopf.dataset.kiste);
+  if (!id) {
+    knopf.disabled = true;
+    try {
+      id = (await senden('/api/trade')).kiste_id;
+    } catch (fehler) {
+      knopf.querySelector('.regal-sammlung-zahlen').textContent = fehler.message;
+      return;
+    } finally {
+      knopf.disabled = false;
+    }
+  }
+  gehe(`#/kiste/${id}`);
+}
+
 /** Zweiter Regalboden unter den Bindern. Ohne Kisten-Schnittstelle (Datenbank Version 2) gibt es ihn nicht. */
 function kistenbodenHtml(kisten) {
   return '<section class="regal-kistenboden" aria-label="Kisten im Regal">'
@@ -636,9 +667,10 @@ export async function zeigen(wurzel, parameter, vorher) {
   // Version 2 der Datenbank (verfuegbar: false): kein Etikett „Sammlung“, die Route wird gar nicht erst gefragt
   const sammlungAnfrage = kistenAnfrage.then((k) => (k?.verfuegbar === true ? holen('/api/sammlung').catch(() => null) : null));
   const scanAnfrage = holen('/api/scan').catch(() => null);   // 409/Fehler: Scan-Funktionen ausblenden
+  const tradeAnfrage = holen('/api/trade').catch(() => null);
   const decksAnfrage = holen('/api/decks').catch(() => null);   // alte Datenbank: kein Deckboden
-  const [{ binder }, , kistenAntwort, sammlung, scanStand, decksAntwort] = await Promise.all([
-    holen('/api/regal'), laden(), kistenAnfrage, sammlungAnfrage, scanAnfrage, decksAnfrage,
+  const [{ binder }, , kistenAntwort, sammlung, scanStand, decksAntwort, trade] = await Promise.all([
+    holen('/api/regal'), laden(), kistenAnfrage, sammlungAnfrage, scanAnfrage, decksAnfrage, tradeAnfrage,
   ]);
   const decksDa = decksAntwort?.verfuegbar === true;
   const decks = decksDa && Array.isArray(decksAntwort.decks) ? decksAntwort.decks : [];
@@ -646,7 +678,8 @@ export async function zeigen(wurzel, parameter, vorher) {
   const karten = binder.reduce((summe, b) => summe + (b.karten ?? 0), 0);
   // Version 2 der Datenbank: verfuegbar ist false, dann gibt es weder Kistenboden noch Zahlen dazu
   const kistenDa = kistenAntwort?.verfuegbar === true;
-  const kisten = kistenDa && Array.isArray(kistenAntwort.kisten) ? kistenAntwort.kisten : [];
+  // Der Trade-Binder hat einen eigenen Platz über den Böden
+  const kisten = kistenDa && Array.isArray(kistenAntwort.kisten) ? kistenAntwort.kisten.filter((k) => !k.trade) : [];
   const kistenKarten = kisten.reduce((summe, k) => summe + (k.karten ?? 0), 0);   // getrennt von den Binderkarten
 
   const szene = document.createElement('section');
@@ -671,7 +704,7 @@ export async function zeigen(wurzel, parameter, vorher) {
     + '</div></form>'
     + '<p class="nur-vorleser" role="status" aria-live="polite"></p>'
     + '<section class="regal-treffer" id="regal-treffer" aria-label="Treffer" hidden></section>'
-    + '<div class="regal-moebel">' + sammlungHtml(sammlung) + setsHtml(sammlung) + scanPlatzHtml(scanStand)
+    + '<div class="regal-moebel">' + sammlungHtml(sammlung) + setsHtml(sammlung) + scanPlatzHtml(scanStand) + tradePlatzHtml(trade)
     + '<div class="regal-korpus" role="group" aria-label="Binder im Regal"></div>'
     + (kistenDa ? kistenbodenHtml(kisten) : '')
     + (decksDa ? deckbodenHtml(decks) : '')
@@ -782,6 +815,8 @@ export async function zeigen(wurzel, parameter, vorher) {
       const sl = szene.querySelector('.regal-secretlair');
       if (sl) sl.hidden = !sitzung().ha;   // Secret Lair gibt es nur im Add-on
       scannen.hidden = !(scanDa && angemeldet());
+      const tp = szene.querySelector('.trade-platz');
+      if (tp) tp.hidden = !tp.dataset.kiste && !angemeldet();   // ohne Anmeldung erst, wenn es ihn gibt
       if (neuesDeck) neuesDeck.hidden = !angemeldet();
     },
   };
@@ -809,6 +844,8 @@ export async function zeigen(wurzel, parameter, vorher) {
   // Binder oder Kiste herausnehmen: die Animation übernimmt `verlassen`, die Navigation geschieht hier
   moebel.addEventListener('click', (ereignis) => {
     if (ereignis.target.closest('.scan-platz')) { gehe('#/scan/eingang'); return; }
+    const tradePlatz = ereignis.target.closest('.trade-platz');
+    if (tradePlatz) { tradeOeffnen(tradePlatz); return; }
     if (ereignis.target.closest('.regal-regeln')) { gehe('#/regeln'); return; }
     if (ereignis.target.closest('.regal-sets')) { gehe('#/sets'); return; }
     if (ereignis.target.closest('.regal-dashboard')) { gehe('#/dashboard'); return; }
@@ -918,7 +955,7 @@ export async function zeigen(wurzel, parameter, vorher) {
   } else if ((vorher?.ansicht === 'lesetisch' || vorher?.ansicht === 'kiste') && !sucheDa) {
     const istKiste = vorher.ansicht === 'kiste';
     const knopf = istKiste
-      ? zustand.szene.querySelector(`.regal-kiste[data-kiste="${Number(vorher.kiste)}"]`)
+      ? zustand.szene.querySelector(`[data-kiste="${Number(vorher.kiste)}"]`)
       : zustand.plaetze.find((p) => p.id === vorher.binder)?.knopf;
     if (knopf) {
       const r = knopf.getBoundingClientRect();

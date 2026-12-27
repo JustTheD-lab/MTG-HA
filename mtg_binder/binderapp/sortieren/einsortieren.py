@@ -18,7 +18,7 @@ import logging
 
 from binderapp.db import schritte
 from binderapp.db.datenbank import ANZAHL_MAX, _protokoll, aendern, einfuegen, loeschen, version
-from binderapp.db.erkennung import SCAN_MARKE
+from binderapp.db.erkennung import SCAN_MARKE, TRADE_MARKE
 from binderapp.db.seiten import Fehler
 from binderapp.preise.werte import neuester_tag
 from binderapp.sortieren import regeln as r
@@ -110,6 +110,8 @@ def _kiste_pruefen(con, nutzer: int, kiste_id) -> int:
         raise Fehler("Diese Kiste gibt es nicht.", 404)
     if z[0] == SCAN_MARKE:
         raise Fehler("Der Scan-Eingang kann kein Ziel einer Regel sein.")
+    if z[0] == TRADE_MARKE:
+        raise Fehler("Der Trade-Binder kann kein Ziel einer Regel sein.")
     return kiste_id
 
 

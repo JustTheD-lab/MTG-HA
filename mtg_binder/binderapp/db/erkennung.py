@@ -109,6 +109,8 @@ SCAN_KISTE = "Scan-Eingang"
 SCAN_MARKE = "@scan-eingang"   # kiste.extern_name: findet die Kiste auch nach dem Umbenennen
 ZURUECK_KISTE = "Zurückgestellt"
 ZURUECK_MARKE = "@zurueckgestellt"
+TRADE_KISTE = "Trade-Binder"
+TRADE_MARKE = "@trade-binder"   # Karten zum Verkauf oder Tausch (web/trade.py)
 
 SQL_SCAN_NEUE = (
     "SELECT f.id AS scan_id, f.datei, f.durchgang_id, f.nummer, f.sha256, f.groesse{sets}{zeit}"
@@ -214,6 +216,25 @@ def zurueck_kiste_id(con, nutzer: int) -> int | None:
     """Wie `zurueck_kiste`, legt aber nichts an (zum Lesen)."""
     z = con.execute("SELECT id FROM kiste WHERE nutzer_id = ? AND extern_name = ?", (nutzer, ZURUECK_MARKE)).fetchone()
     return z["id"] if z else None
+
+
+def trade_kiste(con, nutzer: int) -> int:
+    """Der Trade-Binder: Karten, die zum Verkauf oder Tausch stehen (web/trade.py, 27.12.2026)."""
+    return _marken_kiste(con, nutzer, TRADE_MARKE, TRADE_KISTE, "nutzer")
+
+
+def trade_kiste_id(con, nutzer: int) -> int | None:
+    """Wie `trade_kiste`, legt aber nichts an (zum Lesen)."""
+    z = con.execute("SELECT id FROM kiste WHERE nutzer_id = ? AND extern_name = ?", (nutzer, TRADE_MARKE)).fetchone()
+    return z["id"] if z else None
+
+
+def trade_herkunft(k) -> dict:
+    """Herkunft einer Karte, die in den Trade-Binder zieht. Aus einem Deck behält sie den Platz, von dem sie ins Deck
+    kam: Dorthin legt „Zurücklegen“ sie später."""
+    if k["deck_id"] is not None:
+        return {"herkunft_tasche_id": k["herkunft_tasche_id"], "herkunft_kiste_id": k["herkunft_kiste_id"]}
+    return {"herkunft_tasche_id": k["tasche_id"], "herkunft_kiste_id": k["kiste_id"]}
 
 
 def scan_ergebnis_schreiben(con, nutzer: int, scan_id: int, tasche: Tasche | None) -> dict:

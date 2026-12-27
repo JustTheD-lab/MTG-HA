@@ -1,0 +1,29 @@
+/* Trade-Binder (js/trade.js): Dialoge „Verkauft“ und „Verkäufe“, Platz im Regal. Klassen mit Vorsatz trade-. */
+
+@media (min-width: 700px) {
+  .dialog.trade-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+}
+.trade { display: grid; gap: 12px; padding-top: 12px; min-width: 0; }
+.trade-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.trade-zeile { display: grid; grid-template-columns: minmax(0, 1fr) 7.5em 8em; align-items: end; gap: 8px 12px;
+  padding: 8px 12px; background: var(--flaeche-1); border: 1px solid var(--linie); border-radius: var(--radius); }
+.trade-zeile--verkauf { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.trade-karte { display: grid; align-self: center; min-width: 0; }
+.trade-name { font-weight: 600; overflow-wrap: anywhere; }
+.trade-foil { font-size: 0.74rem; font-weight: 500; color: var(--messing-hell); margin-left: 6px; }
+.trade-druck { font-size: 0.8rem; color: var(--text-3); overflow-wrap: anywhere; }
+.trade-feld { display: grid; gap: 4px; font-size: 0.8rem; color: var(--text-2); min-width: 0; }
+.trade-feld .feld { width: 100%; min-height: 44px; box-sizing: border-box; }
+.trade-feld .feld[aria-invalid="true"] { border-color: var(--warnung); }
+.trade-anzahl[readonly] { opacity: 0.6; }
+.trade-summe { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trade-betrag { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.trade-betrag small { font-size: 0.74rem; color: var(--text-3); }
+.trade-rueck { min-height: 44px; }
+.trade-platz .regal-sammlung-etikett { background: var(--flaeche-3); color: var(--text); border: 1px solid var(--linie-stark); }
+@media (max-width: 699px) {
+  .trade-zeile { grid-template-columns: 1fr 1fr; }
+  .trade-zeile .trade-karte { grid-column: 1 / -1; }
+  .trade-zeile--verkauf { grid-template-columns: minmax(0, 1fr) auto; }
+  .trade-zeile--verkauf .trade-betrag { justify-items: start; }
+}

@@ -22,12 +22,12 @@ Vorsichtige Annahmen von Claude (vom Nutzer zu bestätigen):
 from __future__ import annotations
 
 from binderapp.db import schritte
-from binderapp.db.erkennung import SCAN_MARKE, ZURUECK_MARKE
+from binderapp.db.erkennung import SCAN_MARKE, TRADE_MARKE, ZURUECK_MARKE
 from binderapp.db.seiten import Fehler
 from binderapp.sortieren import einsortieren as es
 
 QUELLE = es.QUELLE_NUTZER
-AUSGENOMMEN = (SCAN_MARKE, ZURUECK_MARKE)
+AUSGENOMMEN = (SCAN_MARKE, ZURUECK_MARKE, TRADE_MARKE)
 LISTE_MAX = 5000   # so viele Posten zeigt die Liste höchstens (Rest nur gezählt)
 
 
@@ -48,7 +48,7 @@ def _kiste_pruefen(con, nutzer: int, kiste_id: int | None, ausgenommen: set[int]
     if z is None:
         raise Fehler("Diese Kiste gibt es nicht.", 404)
     if kiste_id in ausgenommen:
-        raise Fehler("Der Scan-Eingang und „Zurückgestellt“ werden nicht umgeräumt.")
+        raise Fehler("Der Scan-Eingang, „Zurückgestellt“ und der Trade-Binder werden nicht umgeräumt.")
 
 
 def _rechnen(con, nutzer: int, kiste_id: int | None = None, karten_ids: list[int] | None = None):

@@ -1169,6 +1169,7 @@ function ereignisse(zustand) {
   an(window, 'binder:geaendert', (e) => {
     if (z === zustand && e.detail?.binderId === zustand.id) laden();
   });
+  an(window, 'trade:geaendert', () => { if (z === zustand) laden(true); });   // Trade-Binder aus der Kartenansicht
   an(window, 'binder:sitzung', sitzungGeaendert);
 
   // Größe ändern oder Drehen: neu berechnen, bei Wechsel über die 900-px-Grenze neu aufbauen.
@@ -1522,7 +1523,8 @@ function werkzeugZeichnen() {
     extra = knopf('seiteloeschen', `${SYM_MUELL}<span>Ganze Seite löschen …</span>`, 'knopf-gefahr');
   } else if (b.wahl) {
     hinweis = `„${b.wahl.name}“ gewählt: Ziel-Tasche antippen`;
-    extra = knopf('binder', 'In anderen Binder …') + knopf('kiste', 'In eine Kiste …') + knopf('abbrechen', 'Abbrechen');
+    extra = knopf('binder', 'In anderen Binder …') + knopf('kiste', 'In eine Kiste …')
+      + knopf('trade', 'In den Trade-Binder') + knopf('abbrechen', 'Abbrechen');
   } else {
     hinweis = 'Karten antippen, dann eine Tasche als Ziel';
   }
@@ -1552,6 +1554,8 @@ function werkzeugKlick(name) {
     return void inAnderenBinder();
   } else if (name === 'kiste') {
     return void inEineKiste();
+  } else if (name === 'trade') {
+    return void inDenTradeBinder();
   }
   wahlMarkieren();
   werkzeugZeichnen();
@@ -1808,6 +1812,20 @@ async function inEineKiste() {
     z.bearb.wahl = null;
     await laden(true);
     meldung(`„${w.name}“ in die Kiste „${ziel.name}“ verschoben.`, { schritte: r.schritt ? [r.schritt] : [] });
+  });
+}
+
+/** Die gewählte Karte zum Verkauf oder Tausch in den Trade-Binder legen (web/trade.py); er merkt sich die Tasche. */
+async function inDenTradeBinder() {
+  const zustand = z;
+  const w = z.bearb?.wahl;
+  if (!w) return;
+  await bearbAktion(async () => {
+    const r = await senden('/api/trade/karten', { daten: { karten: w.karten } });
+    if (z !== zustand) return;
+    z.bearb.wahl = null;
+    await laden(true);
+    meldung(`„${w.name}“ in den Trade-Binder gelegt.`, { schritte: r.schritt ? [r.schritt] : [] });
   });
 }
 

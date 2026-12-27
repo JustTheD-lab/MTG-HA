@@ -28,7 +28,7 @@ from starlette.datastructures import QueryParams
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from binderapp.db import datenbank, listen_import, schritte
+from binderapp.db import datenbank, erkennung, listen_import, schritte
 from binderapp.db.manabox_import import ImportFehler
 from binderapp.katalog import kartendaten
 from binderapp.preise import gewinn, zeitplan
@@ -75,11 +75,12 @@ def verschieben(con, nutzer: int, ids: list[int], ziel: int) -> dict:
     # ab Version 8: eine Karte aus einem Deck verlässt das Deck (ein Ort je Karte), die Herkunft gilt nicht mehr
     deck_felder = ({"deck_id": None, "herkunft_tasche_id": None, "herkunft_kiste_id": None}
                    if datenbank.version(con) >= 8 else {})
+    in_trade = bool(deck_felder) and ziel == erkennung.trade_kiste_id(con, nutzer)   # merkt sich den alten Platz
     verschoben = karten = schon_dort = 0
     taschen: set[int] = set()
     fehlend = 0
     for kid in ids:
-        k = con.execute("SELECT id, kiste_id, tasche_id, anzahl FROM karte WHERE id = ? AND nutzer_id = ?",
+        k = con.execute("SELECT * FROM karte WHERE id = ? AND nutzer_id = ?",
                         (kid, nutzer)).fetchone()
         if k is None:
             fehlend += 1
@@ -89,6 +90,8 @@ def verschieben(con, nutzer: int, ids: list[int], ziel: int) -> dict:
             continue
         if k["tasche_id"] is not None:
             taschen.add(k["tasche_id"])
+        if in_trade:   # wartet auch nicht mehr aufs Einsortieren
+            deck_felder = {"deck_id": None, "sortieren": None, **erkennung.trade_herkunft(k)}
         schritte.aendern_genau(con, nutzer, "karte", kid, {"tasche_id": None, "kiste_id": ziel, **deck_felder},
                                schritt=schritt)
         verschoben += 1

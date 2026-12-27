@@ -36,7 +36,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from binderapp.db.datenbank import einfuegen, aendern, foil_hinweise, loeschen, version
-from binderapp.db.erkennung import SCAN_MARKE, ZURUECK_MARKE
+from binderapp.db.erkennung import SCAN_MARKE, TRADE_MARKE, ZURUECK_MARKE
 from binderapp.db.seiten import EIGENE_FARBE
 from binderapp.preise import gewinn, werte
 from binderapp.sortieren import einsortieren
@@ -760,7 +760,7 @@ def _kiste_holen(con, nutzer: int, kiste_id: int):
 # ---------------------------------------------------------------------------------------------------
 
 SQL_KISTEN = """
-SELECT ki.id, ki.name, ki.etikettfarbe, ki.regalplatz, COUNT(k.id) AS posten, COALESCE(SUM(k.anzahl), 0) AS karten
+SELECT ki.id, ki.name, ki.etikettfarbe, ki.regalplatz, ki.extern_name, COUNT(k.id) AS posten, COALESCE(SUM(k.anzahl), 0) AS karten
 FROM kiste ki LEFT JOIN karte k ON k.kiste_id = ki.id AND +k.nutzer_id = ki.nutzer_id
 WHERE ki.nutzer_id = ?
 GROUP BY ki.id
@@ -817,7 +817,9 @@ def routen(h) -> list[Route]:
             zeilen = con.execute(SQL_KISTEN, (h.nutzer,)).fetchall()
             wert = werte.werte(con, h.nutzer, "kiste")
         return JSONResponse({"verfuegbar": True,
-                             "kisten": [{**dict(z), "wert": wert.get(z["id"], {}).get("wert")} for z in zeilen]})
+                             "kisten": [{**{s: z[s] for s in z.keys() if s != "extern_name"},
+                                         "trade": z["extern_name"] == TRADE_MARKE,
+                                         "wert": wert.get(z["id"], {}).get("wert")} for z in zeilen]})
 
     @_lesen
     def optionen(request):
@@ -846,7 +848,7 @@ def routen(h) -> list[Route]:
             bilanz = gewinn.je(con, h.nutzer, "kiste").get(kiste_id)   # Paket 8: gegen Kaufpreis
             faecher = einsortieren.faecher_lesen(con, h.nutzer, kiste_id)
             scan_eingang = einsortieren.aktiv(con) and k["extern_name"] == SCAN_MARKE
-            umraeumbar = einsortieren.aktiv(con) and k["extern_name"] not in (SCAN_MARKE, ZURUECK_MARKE)
+            umraeumbar = einsortieren.aktiv(con) and k["extern_name"] not in (SCAN_MARKE, ZURUECK_MARKE, TRADE_MARKE)
             # Foil am Stern (ab Version 25): offene Hinweise je Art, für Filter und „Alle klären“
             hinweise = dict(con.execute(
                 "SELECT foil_hinweis, COUNT(*) FROM karte WHERE nutzer_id = ? AND kiste_id = ?"
@@ -856,6 +858,7 @@ def routen(h) -> list[Route]:
         return JSONResponse({
             "faecher": faecher,   # ab Version 6: Fächer der Kiste (Sortierregeln), sonst leer
             "scan_eingang": scan_eingang,   # zeigt den Knopf „Jetzt einsortieren“
+            "trade": k["extern_name"] == TRADE_MARKE,   # Trade-Binder: „Verkauft“ und „Zurücklegen“ (web/trade.py)
             "umraeumbar": umraeumbar,   # zeigt den Knopf „Umräumen“ (Paket 5)
             "id": k["id"], "name": k["name"], "etikettfarbe": k["etikettfarbe"], "regalplatz": k["regalplatz"],
             "posten": kopf["posten"], "karten": kopf["karten"],

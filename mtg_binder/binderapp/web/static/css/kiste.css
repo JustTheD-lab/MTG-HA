@@ -524,6 +524,7 @@
 .kiste-wahl-zahl { font-weight: 500; min-width: 0; }
 .kiste-wahl-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
 .kiste-wahl-knoepfe .knopf { flex: 1 1 auto; font-size: 0.88rem; }
+.kiste-trade [hidden] { display: none; }
 .kiste-verschieben, .kiste-zurueckstellen { width: 100%; }
 @media (min-width: 700px) {
   .kiste-wahlleiste {

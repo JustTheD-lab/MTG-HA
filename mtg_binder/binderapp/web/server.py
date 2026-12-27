@@ -57,14 +57,15 @@ from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
 from binderapp.addon import pc_version
-from binderapp.db import leeren, seiten
+from binderapp.db import erkennung, leeren, seiten
 from binderapp.db.datenbank import (MINDEST, aendern, einfuegen, foil_hinweise, mit_scan_ausschnitt, schreiben,
                                     verbinden, version)
 from binderapp.db.seiten import Fehler
 from binderapp.preise import gewinn, werte
 from binderapp.katalog import kartentext
 from binderapp.web import (abzug, bearbeiten, dashboard, decks, hochladen, kaufliste, kisten, kistenschreiben, manabox, pc,
-                           proxy, pruefen, regeln, sammlung, scan, scryfallsuche, secretlair, sets, verwaltung)
+                           proxy, pruefen, regeln, sammlung, scan, scryfallsuche, secretlair, sets, trade,
+                           verwaltung)
 from binderapp.web.anmeldung import COOKIE, DAUER, Anmeldung
 from binderapp.web.helfer import Helfer
 from binderapp.web.bildablage import Bildablage
@@ -405,6 +406,7 @@ def erstellen(daten: Path = STANDARD_DATEN, fotos: Path | None = None, konfig: P
                 z = con.execute("SELECT oracle_id FROM kartendaten WHERE scryfall_id = ?", (k["scryfall_id"],)).fetchone()
                 oracle = z[0] if z else None
             oracle = oracle or k["oracle_id"]
+            trade_id = erkennung.trade_kiste_id(con, NUTZER) if version(con) >= trade.AB_VERSION else None
         antwort = dict(k)
         # Englischer Kartentext aus dem Katalog (20.11.2026): je Seite Name, Typ, Text, Stärke/Widerstand, Loyalität
         antwort["kartentext"] = None
@@ -416,6 +418,7 @@ def erstellen(daten: Path = STANDARD_DATEN, fotos: Path | None = None, konfig: P
                 log.warning("Kartentext nicht lesbar: %s", f)
         antwort["foil"] = bool(antwort["foil"])
         antwort["geprueft"] = bool(antwort["geprueft"])
+        antwort["trade"] = trade_id is not None and antwort.get("kiste_id") == trade_id
         antwort["set"] = antwort.pop("set_code")
         antwort["markierung"] = markierung(k["status"])
         antwort["preise"] = preise
@@ -735,6 +738,7 @@ def erstellen(daten: Path = STANDARD_DATEN, fotos: Path | None = None, konfig: P
         *regeln.routen(h),
         *sets.routen(h),
         *dashboard.routen(h),
+        *trade.routen(h),
     ])
     async def zu_gross(request, ausnahme):
         """Riesige IDs in der Adresse (SQLite kennt nur 64 Bit) sind schlicht nicht vorhanden, kein Serverfehler."""

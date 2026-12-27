@@ -14,6 +14,7 @@ Alles in der Transaktion des Aufrufers, Karten und Taschen mit Historie (db/schr
 from __future__ import annotations
 
 from binderapp.db import schritte
+from binderapp.db.erkennung import trade_kiste_id
 from binderapp.db.seiten import Fehler
 from binderapp.decks import abgleich as ab
 from binderapp.katalog import kartendaten
@@ -203,8 +204,10 @@ def fertig(con, nutzer: int, deck_id: int) -> dict:
         if menge <= 0:
             continue
         k = con.execute("SELECT * FROM karte WHERE id = ? AND nutzer_id = ?", (g["karte_id"], nutzer)).fetchone()
-        if k is None or k["deck_id"] is not None or (k["kiste_id"] is None and k["tasche_id"] is None):
-            uebersprungen += 1   # inzwischen in einem anderen Deck oder weg: Haken verfällt (Befund 03.11.2026)
+        if k is None or k["deck_id"] is not None or (
+                k["kiste_id"] is None and k["tasche_id"] is None) or (
+                k["kiste_id"] is not None and k["kiste_id"] == trade_kiste_id(con, nutzer)):
+            uebersprungen += 1   # inzwischen in einem anderen Deck, im Trade-Binder oder weg: Haken verfällt (Befund 03.11.2026)
             continue
         menge = min(menge, k["anzahl"])
         _ins_deck(con, nutzer, k, menge, deck_id, schritt)

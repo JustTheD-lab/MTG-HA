@@ -12,6 +12,7 @@ import { holen, bildUrl, bildSrcset, BREITEN, esc, zurueck, bewegungReduziert, v
   from './gemeinsam.js';
 import { cmAdresse } from './cardmarket.js';
 import { kaufpreisFragen } from './kaufpreis.js';
+import { hineinlegen, kartenText, melden, mengeFragen, verkauftText, verkaufen, zuruecklegen, zurueckText } from './trade.js';
 import { dialogOffen } from './dialog.js';
 import { angemeldet, anmelden } from './anmeldung.js';
 import { bearbeiten } from './pruefen.js';  // gegenseitiger Import: wird erst beim Antippen gebraucht
@@ -425,8 +426,13 @@ function aktionenHtml(k) {
   return `<div class="karte-aktionen">
       <button type="button" class="knopf ${pruefbar ? 'knopf-haupt' : ''} karte-bearbeiten" data-titel="${pruefbar ? 'Karte prüfen' : 'Karte bearbeiten'}" hidden>${pruefbar ? 'Prüfen' : 'Bearbeiten'}</button>
       <button type="button" class="knopf karte-anmelden" hidden>Zum Bearbeiten anmelden</button>
+      ${k.trade
+    ? `<button type="button" class="knopf karte-trade" data-trade="verkauft" hidden>Verkauft …</button>
+      <button type="button" class="knopf karte-trade" data-trade="zurueck" hidden>Zurücklegen</button>`
+    : '<button type="button" class="knopf karte-trade" data-trade="hinein" hidden>In den Trade-Binder</button>'}
       ${cardmarketHtml(k)}
-    </div>`;
+    </div>
+    <p class="karte-neben karte-trade-meldung" role="status" hidden></p>`;
 }
 
 function historieHtml(liste) {
@@ -593,6 +599,7 @@ function aktionenZeigen(overlay) {
   const anmeldenKnopf = overlay.querySelector('.karte-anmelden');
   if (bearbeitenKnopf) bearbeitenKnopf.hidden = !an;
   if (anmeldenKnopf) anmeldenKnopf.hidden = an;
+  overlay.querySelectorAll('.karte-trade').forEach((b) => { b.hidden = !an; });
   const kaufKnopf = overlay.querySelector('.karte-kaufpreis');
   if (kaufKnopf) kaufKnopf.hidden = !an;
   overlay.querySelectorAll('.karte-fhinweis-knoepfe').forEach((b) => { b.hidden = !an; });
@@ -645,9 +652,44 @@ async function kaufpreisAendern(knopf, k, eintrag) {
     });
 }
 
-/** Meldung unter dem Kaufpreis, optional mit „Rückgängig“. */
-function meldungZeigen(overlay, text, rueckgaengig = null) {
-  const p = overlay?.querySelector('.karte-kaufpreis-meldung');
+/** Trade-Binder: diese Karte hineinlegen (ein Stapel fragt nach der Anzahl), verkaufen oder zurücklegen. */
+async function tradeAktion(knopf, k, eintrag) {
+  const wahl = { karten: [k.id] };
+  const zeigen = (text, zurueckNehmen) => meldungZeigen(eintrag.overlay, text, zurueckNehmen, '.karte-trade-meldung');
+  knopf.disabled = true;
+  let a;
+  let text;
+  try {
+    if (knopf.dataset.trade === 'verkauft') {
+      a = await verkaufen(wahl);
+      text = a && verkauftText(a);
+    } else if (knopf.dataset.trade === 'zurueck') {
+      a = await zuruecklegen(wahl);
+      text = a && zurueckText(a);
+    } else {
+      const menge = k.anzahl > 1 ? await mengeFragen(k.name, k.anzahl) : 1;
+      a = menge === undefined ? undefined : await hineinlegen(wahl, menge < k.anzahl ? menge : null);
+      text = a && `${kartenText(a.karten)} in den Trade-Binder gelegt.`;
+    }
+  } catch (f) {
+    if (offen === eintrag) zeigen(f.message);
+  }
+  knopf.disabled = false;
+  if (!a) return;
+  melden();   // die Ansicht darunter neu laden, auch wenn die Karte inzwischen zu ist
+  if (offen !== eintrag) return;
+  await neuLaden(eintrag);   // ist die Karte ganz verkauft, schließt sich die Ansicht
+  if (offen !== eintrag || !a.schritt) return;
+  zeigen(text, async () => {
+    await senden(`/api/schritt/${encodeURIComponent(a.schritt)}/rueckgaengig`);
+    melden();
+    if (offen === eintrag) await neuLaden(eintrag);
+  });
+}
+
+/** Meldung unter dem Kaufpreis (oder in `platz`), optional mit „Rückgängig“. */
+function meldungZeigen(overlay, text, rueckgaengig = null, platz = '.karte-kaufpreis-meldung') {
+  const p = overlay?.querySelector(platz);
   if (!p) return;
   p.textContent = text;
   if (rueckgaengig) {
@@ -683,6 +725,7 @@ function verdrahten(overlay, k, eintrag = offen) {
     }
   });
   overlay.querySelector('.karte-kaufpreis')?.addEventListener('click', (e) => kaufpreisAendern(e.currentTarget, k, eintrag));
+  overlay.querySelectorAll('.karte-trade').forEach((b) => b.addEventListener('click', () => { if (eintrag) tradeAktion(b, k, eintrag); }));
   overlay.querySelectorAll('.karte-fhinweis-knopf').forEach((b) => b.addEventListener('click', () => foilKlaeren(b, k, eintrag)));
   overlay.querySelector('.karte-anmelden')?.addEventListener('click', async () => {
     if (await anmelden()) aktionenZeigen(overlay);

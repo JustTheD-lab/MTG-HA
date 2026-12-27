@@ -16,10 +16,13 @@ from __future__ import annotations
 import csv
 import io
 
+from binderapp.db.erkennung import TRADE_MARKE
 from binderapp.preise import werte
 from binderapp.sortieren.ueberzaehlig import SORTIERUNG, _komma
 
-ORT_DA = "(k.kiste_id IS NOT NULL OR k.tasche_id IS NOT NULL OR k.deck_id IS NOT NULL)"
+# Der Trade-Binder zählt nicht für Decks (Antwort des Nutzers, 27.12.2026)
+ORT_DA = ("(k.kiste_id IS NOT NULL OR k.tasche_id IS NOT NULL OR k.deck_id IS NOT NULL)"
+          " AND NOT EXISTS (SELECT 1 FROM kiste tb WHERE tb.id = k.kiste_id AND tb.extern_name = '" + TRADE_MARKE + "')")
 
 # Schlüssel einer Karte: Oracle-ID, ohne sie „#name“ in Kleinbuchstaben (wie decks.abgleich._pool)
 SCHLUESSEL_ZEILE = "COALESCE(z.oracle_id, '#' || lower(z.name))"

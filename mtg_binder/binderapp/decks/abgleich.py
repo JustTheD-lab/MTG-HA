@@ -24,6 +24,7 @@ ORTE_HOECHSTENS = 6
 FELDER = ("scryfall_id", "oracle_id", "name", "set_code", "nummer", "druck_angegeben", "anzahl", "foil", "commander",
           "basic")
 
+# Karten im Trade-Binder zählen nicht für Decks (Antwort des Nutzers, 27.12.2026)
 SQL_KARTEN = """
 SELECT k.id, k.name, COALESCE(kd.oracle_id, k.oracle_id) AS oracle_id, k.set_code, k.nummer, k.anzahl, k.foil,
        k.scryfall_id, k.sprache, k.kiste_id, ki.name AS kiste_name, ki.regalplatz AS kiste_platz,
@@ -37,6 +38,7 @@ LEFT JOIN seite se ON se.id = t.seite_id
 LEFT JOIN binder b ON b.id = se.binder_id
 LEFT JOIN deck de ON de.id = k.deck_id
 WHERE k.nutzer_id = :n AND (k.kiste_id IS NOT NULL OR k.tasche_id IS NOT NULL OR k.deck_id IS NOT NULL)
+  AND COALESCE(ki.extern_name, '') <> '@trade-binder'
   AND (k.status != 'unsicher' OR k.geprueft = 1)
   AND (COALESCE(kd.oracle_id, k.oracle_id) IN (SELECT oracle_id FROM deck_karte WHERE deck_id = :d)
        OR lower(k.name) IN (SELECT lower(name) FROM deck_karte WHERE deck_id = :d AND oracle_id IS NULL)

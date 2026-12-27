@@ -27,6 +27,7 @@ import { knopf as anmeldeKnopf, angemeldet, sitzung } from './anmeldung.js';
 import { dialog, bestaetigen, dialogOffen } from './dialog.js';
 import { druckWaehlen } from './pruefen.js';
 import { kaufpreisFragen } from './kaufpreis.js';
+import { hineinlegen, kartenText as anzahlText, verkaeufeOeffnen, verkauftText, verkaufen, zuruecklegen, zurueckText } from './trade.js';
 import { KISTENFARBEN, farbwahl, kistenAussehen } from './farbrad.js';
 
 const SEITE = 60;
@@ -532,6 +533,11 @@ function geruestHtml(s) {
         <button type="button" class="knopf" data-wahl="keine">Keine</button>
       </div>
       <button type="button" class="knopf knopf-haupt kiste-verschieben" disabled>${SYM.weiter}<span>Verschieben nach …</span></button>
+      <div class="kiste-wahl-knoepfe kiste-trade">
+        <button type="button" class="knopf kiste-trade-hinein" disabled>In den Trade-Binder</button>
+        <button type="button" class="knopf kiste-trade-verkauft" disabled>Verkauft …</button>
+        <button type="button" class="knopf kiste-trade-zurueck" disabled>Zurücklegen</button>
+      </div>
       <button type="button" class="knopf kiste-kaufpreis" disabled>Kaufpreis eintragen …</button>
       <button type="button" class="knopf kiste-zurueckstellen" hidden disabled>Für Binder zurückstellen</button>
     </div>
@@ -1275,6 +1281,9 @@ function adminZeichnen() {
       umraeumenOeffnen);
     return;
   }
+  if (s.kopf.trade) {
+    neu('kiste-verkaeufeknopf', SYM.liste, 'Verkäufe', 'Liste der verkauften Karten ansehen', verkaeufeZeigen);
+  }
   if (s.kopf.umraeumbar) {
     neu('kiste-umraeumknopf', SYM.faecher, 'Umräumen', 'Karten nach den heutigen Sortierregeln umräumen',
       umraeumenOeffnen);
@@ -1337,9 +1346,9 @@ async function faecherOeffnen() {
 }
 
 /** Block „Regeln dieser Kiste“ (Paket 3, 10.11.2026; Darstellung und Bearbeiten in regeln.js, erst bei Bedarf geladen).
-    Nicht in der Gesamtsammlung und nicht im Scan-Eingang (er kann kein Ziel einer Regel sein). */
+    Nicht in der Gesamtsammlung und nicht im Scan-Eingang oder Trade-Binder (sie können kein Ziel einer Regel sein). */
 async function regelnZeigen(s) {
-  if (s.sammlung || s.kopf.scan_eingang) return;
+  if (s.sammlung || s.kopf.scan_eingang || s.kopf.trade) return;
   const platz = s.wurzel.querySelector('.kiste-regeln');
   try {
     const { kistenRegeln } = await import('./regeln.js');
@@ -1579,6 +1588,11 @@ function wahlAnzeigen() {
     : 'Nichts gewählt – Karten antippen';
   leiste.querySelector('.kiste-verschieben').disabled = z.posten === 0;
   leiste.querySelector('.kiste-kaufpreis').disabled = z.posten === 0;
+  // Trade-Binder: von überall hinein; im Trade-Binder selbst verkaufen oder zurücklegen
+  for (const b of leiste.querySelectorAll('.kiste-trade .knopf')) {
+    b.hidden = b.classList.contains('kiste-trade-hinein') === Boolean(s.kopf?.trade);
+    b.disabled = z.posten === 0;
+  }
   const zurueck = leiste.querySelector('.kiste-zurueckstellen');
   zurueck.hidden = !s.kopf?.scan_eingang;
   zurueck.disabled = z.posten === 0;
@@ -1743,6 +1757,34 @@ async function kaufpreisFuerAuswahl() {
     ? `Kaufpreis bei ${karten(a.karten)} (${zahl(a.posten)} Posten) entfernt.`
     : `Kaufpreis ${euro(a.kaufpreis)} je Karte bei ${karten(a.karten)} (${zahl(a.posten)} Posten) eingetragen.`,
   { schritt: a.schritt });
+}
+
+// ---------- Trade-Binder (27.12.2026, Dialoge in trade.js) ----------
+
+/** Eine Aktion mit der Auswahl ausführen; `aktion(wahl)` gibt die Antwort mit `schritt` zurück (undefined: abgebrochen). */
+async function tradeAktion(aktion, text) {
+  const s = S;
+  if (!wahlZahl().posten) return;
+  const wahl = s.alleGefiltert
+    ? { auswahl: { kiste: s.sammlung ? null : s.id, abfrage: kartenFilter(s).toString() } }
+    : { karten: [...s.gewaehlt.keys()] };
+  const knoepfe = s.wurzel.querySelectorAll('.kiste-trade .knopf');
+  knoepfe.forEach((b) => { b.disabled = true; });
+  let a;
+  try {
+    a = await aktion(wahl);
+  } catch (f) {
+    if (S === s) hinweisZeigen(f.message, { art: 'fehler' });
+  }
+  if (S !== s) return;
+  if (!a) { wahlAnzeigen(); return; }
+  await neuAufbauen({ wahlBehalten: true });
+  hinweisZeigen(a.schritt ? text(a) : 'Nichts geändert: Die gewählten Karten liegen schon im Trade-Binder.', { schritt: a.schritt });
+}
+
+async function verkaeufeZeigen() {
+  const s = S;
+  if (await verkaeufeOeffnen() && S === s) await neuAufbauen();
 }
 
 // ---------- Jetzt einsortieren (Scan-Eingang) ----------
@@ -2380,6 +2422,10 @@ function verdrahten(s) {
     else if (b.classList.contains('kiste-verschieben')) verschieben();
     else if (b.classList.contains('kiste-zurueckstellen')) zurueckstellen();
     else if (b.classList.contains('kiste-kaufpreis')) kaufpreisFuerAuswahl();
+    else if (b.classList.contains('kiste-trade-hinein')) {
+      tradeAktion((wahl) => hineinlegen(wahl), (a) => `${anzahlText(a.karten)} in den Trade-Binder gelegt.`);
+    } else if (b.classList.contains('kiste-trade-verkauft')) tradeAktion(verkaufen, verkauftText);
+    else if (b.classList.contains('kiste-trade-zurueck')) tradeAktion(zuruecklegen, zurueckText);
     else if (b.dataset.wahl === 'seite') wahlAlleSeite();
     else if (b.dataset.wahl === 'gefiltert') wahlAlleGefiltert();
     else if (b.dataset.wahl === 'keine') wahlLeeren();
@@ -2460,6 +2506,9 @@ function verdrahten(s) {
   s.aufraeumen.push(() => s.io.disconnect());
 
   const beiSitzung = () => { adminZeichnen(); s.regelBlock?.zeichnen(); };
+  const beiTrade = () => { if (S === s) neuAufbauen({ wahlBehalten: true }); };   // aus der Kartenansicht darüber
+  window.addEventListener('trade:geaendert', beiTrade);
+  s.aufraeumen.push(() => window.removeEventListener('trade:geaendert', beiTrade));
   window.addEventListener('binder:sitzung', beiSitzung);
   s.aufraeumen.push(() => window.removeEventListener('binder:sitzung', beiSitzung));
 }

@@ -24,7 +24,8 @@ QUELLE_IMPORT = "manabox"
 QUELLEN = (QUELLE, QUELLE_REGEL, QUELLE_IMPORT)
 # seite und foto: „Seite löschen“ im Lesetisch (07.11.2026) macht aus einer Fotoseite eine Leerseite.
 # deck: eigene Bracket-Einstufung (Commander-Bewertung, ab Version 24) ist ein Schritt mit Rückgängig.
-TABELLEN = ("karte", "tasche", "kiste", "scan_foto", "seite", "foto", "secret_kauf", "kauf_deck", "kauf_karte", "deck")
+TABELLEN = ("karte", "tasche", "kiste", "scan_foto", "seite", "foto", "secret_kauf", "kauf_deck", "kauf_karte", "deck",
+            "verkauf")
 KONFLIKT = "Das lässt sich nicht mehr zurücknehmen: Die Karten wurden inzwischen geändert."
 # Felder, die die App selbst aus dem Katalog ableitet und nachzieht (`kartendaten.bilder_auffrischen`): Eine
 # Abweichung ist kein Konflikt, Rückgängig stellt trotzdem den alten Wert her.

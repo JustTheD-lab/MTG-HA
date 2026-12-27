@@ -392,6 +392,28 @@ CREATE TABLE IF NOT EXISTS kauf_produkt (
     PRIMARY KEY (kauf_karte_id, cardmarket_id)
 );
 
+-- Verkäufe aus dem Trade-Binder (ab Version 28, 27.12.2026), Nutzerdaten mit Historie. Die verkaufte Karte ist aus der
+-- Sammlung gelöscht, darum stehen ihre Angaben hier noch einmal. Preise in Euro je Stück; ohne Preis: getauscht.
+CREATE TABLE IF NOT EXISTS verkauf (
+    id           INTEGER PRIMARY KEY,
+    nutzer_id    INTEGER NOT NULL REFERENCES nutzer(id),
+    scryfall_id  TEXT,
+    oracle_id    TEXT,
+    name         TEXT NOT NULL,
+    set_code     TEXT,
+    nummer       TEXT,
+    sprache      TEXT,
+    foil         INTEGER NOT NULL DEFAULT 0 CHECK (foil IN (0, 1)),
+    zustand      TEXT,
+    kaufpreis    REAL,
+    kaufpreis_waehrung TEXT,
+    anzahl       INTEGER NOT NULL CHECK (anzahl >= 1),
+    preis        REAL CHECK (preis IS NULL OR preis >= 0),
+    datum        TEXT NOT NULL,              -- JJJJ-MM-TT
+    angelegt     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now')),
+    geaendert    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now'))
+);
+
 -- Änderungshistorie: eine Zeile je Änderung, mit Quelle und den geänderten Feldern als JSON.
 CREATE TABLE IF NOT EXISTS historie (
     id         INTEGER PRIMARY KEY,
@@ -560,5 +582,7 @@ CREATE INDEX IF NOT EXISTS i_scan_foto_karte  ON scan_foto(karte_id);
 CREATE INDEX IF NOT EXISTS i_umraeum_nutzer   ON umraeum_haken(nutzer_id);
 -- ab Version 23: Kaufliste
 CREATE INDEX IF NOT EXISTS i_kauf_produkt_cm  ON kauf_produkt(cardmarket_id);
+-- ab Version 28: Verkaufsliste
+CREATE INDEX IF NOT EXISTS i_verkauf_nutzer   ON verkauf(nutzer_id, id);
 
-PRAGMA user_version = 27;
+PRAGMA user_version = 28;

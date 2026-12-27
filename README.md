@@ -78,6 +78,14 @@ unter „Überzählige“, sortiert nach Wert, Einzelpreis oder Name, und kannst
 davon hast, samt Preis und als Liste zum Kopieren. Eine bestehende Sammlung aus ManaBox übernimmst du
 einfach per CSV-Import.
 
+### Trade-Binder
+
+Karten, die du verkaufen oder tauschen möchtest, legst du in den Trade-Binder. Das geht aus jeder Kiste, aus der
+Gesamtsammlung, aus einem Binder und direkt aus der Kartenansicht. Dort zählen sie weiter zum Wert deiner Sammlung,
+werden aber nicht mehr für deine Decks vorgeschlagen. Ist eine Karte verkauft, trägst du auf Wunsch den Preis ein, und
+die App nimmt sie aus der Sammlung und führt sie in der Verkaufsliste mit Datum und Erlös. Überlegst du es dir anders,
+legt ein Knopf die Karte an ihren alten Platz zurück, und auch ein Verkauf lässt sich zurücknehmen.
+
 ### Bulk-Scan
 
 Große Mengen scannst du in einem Rutsch. Dazu hängst du dein Handy über einen Kartenauswurf wie den Card Slinger und

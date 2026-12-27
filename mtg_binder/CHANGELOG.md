@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.70.0
+- **Neu: der Trade-Binder für Karten, die du verkaufen oder tauschen möchtest.** Er hat einen eigenen Platz im Regal.
+  Hinein legst du Karten aus jeder Kiste und der Gesamtsammlung (über „Auswählen“), aus einem Binder (beim
+  Verschieben) oder direkt aus der Kartenansicht. Von einem Stapel kannst du dort auch nur einen Teil hineinlegen.
+- Ist eine Karte verkauft, tippst du auf „Verkauft …“. Die App nimmt sie aus der Sammlung und führt sie in der Liste
+  „Verkäufe“ mit Datum und Preis. Vorgeschlagen ist der heutige Cardmarket-Preis, du kannst ihn ändern oder weglassen.
+  Jeder Verkauf lässt sich zurücknehmen.
+- Überlegst du es dir anders, bringt „Zurücklegen“ die Karten an ihren alten Platz.
+- Karten im Trade-Binder zählen weiter zum Wert deiner Sammlung, werden aber nicht mehr für Decks vorgeschlagen und
+  beim Umräumen übergangen.
+- Die Datenbank wird beim Start auf Version 28 gebracht.
+
 ## 0.69.2
 - **„Stimmt“ ordnet jetzt immer einen Druck zu.** Bei manchen Scans erkennt die App nur den Namen der Karte. Hast du
   so eine Karte mit „Stimmt“ bestätigt, blieb sie bisher ohne Bild und Preis. Gibt es nur einen Druck, siehst du ihn
