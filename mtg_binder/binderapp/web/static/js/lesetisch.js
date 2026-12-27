@@ -1896,9 +1896,11 @@ async function hinzufuegen(ort) {
     const wahl = await druckWaehlen({
       titel: 'Karte in diese Tasche legen', uebernehmen: 'Hinzufügen',
       sprache: /^[a-z]{2,3}$/.test(zuletzt ?? '') ? zuletzt : 'de',
+      zusatz: [{ name: 'kaufpreis', etikett: 'Kaufpreis (€)', art: 'preis' }],
       speichern: async (w) => {
         antwort = await senden(`/api/seite/${ort.seiteId}/karte`,
-          { daten: { zeile: ort.zeile, spalte: ort.spalte, scryfall_id: w.scryfall_id, foil: w.foil, sprache: w.sprache } });
+          { daten: { zeile: ort.zeile, spalte: ort.spalte, scryfall_id: w.scryfall_id, foil: w.foil, sprache: w.sprache,
+            kaufpreis: w.kaufpreis } });
         if (w.sprache) vorliebe('hinzufuegen.sprache', w.sprache);
         return antwort;
       },

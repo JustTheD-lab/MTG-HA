@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.71.0
+- **Kaufpreis gleich beim Hinzufügen eintragen.** „Karte hinzufügen“ in der Kiste und das Einlegen in eine leere
+  Tasche im Binder haben jetzt ein Feld für den Kaufpreis in Euro je Karte. Du kannst es leer lassen und den Preis
+  wie bisher später eintragen, in der Kartenansicht oder über „Auswählen“ für mehrere Karten auf einmal.
+- Fügst du in einer Kiste die gleiche Karte mit einem anderen Kaufpreis hinzu, bekommt sie einen eigenen Eintrag,
+  damit sich die Preise nicht vermischen.
+
 ## 0.70.0
 - **Neu: der Trade-Binder für Karten, die du verkaufen oder tauschen möchtest.** Er hat einen eigenen Platz im Regal.
   Hinein legst du Karten aus jeder Kiste und der Gesamtsammlung (über „Auswählen“), aus einem Binder (beim

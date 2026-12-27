@@ -4,9 +4,10 @@
          Rumpf: die CSV-Datei selbst (höchstens 5 MB). Ohne `ausfuehren` ein Probelauf (schreibt nichts),
          mit `ausfuehren=1` Import in einer Transaktion nach einer Sicherung. Antwort: Bericht
          (listen_import.bericht). Der Dateiname dient nur der Anzeige, nie als Pfad.
-    POST /api/kiste/{id}/karte  {"scryfall_id", "anzahl"?, "foil"?, "sprache"?, "zustand"?}
+    POST /api/kiste/{id}/karte  {"scryfall_id", "anzahl"?, "foil"?, "sprache"?, "zustand"?, "kaufpreis"?}
          Karte hinzufügen (nur mit Katalog, sonst 409): Quelle „manuell“, Status „sicher“, geprüft. Gibt es in
-         der Kiste schon einen Posten von Hand mit gleichem Druck, Foil, Sprache und Zustand, wächst seine Anzahl.
+         der Kiste schon einen Posten von Hand mit gleichem Druck, Foil, Sprache, Zustand und
+         Kaufpreis (Euro je Karte), wächst seine Anzahl; ein anderer Kaufpreis bekommt einen eigenen Posten.
     POST /api/karten/verschieben  {"ziel": Kisten-ID, "karten": [IDs]} oder {"ziel", "auswahl": {"kiste": ID
          oder null (Sammlung), "abfrage": "Filter wie bei …/karten"}}: alle Karten in die Ziel-Kiste, aus einem
          Binder heraus wird die Tasche „leer“. Die Quelle bleibt. Summenprüfung: Karten über alle Binder und
@@ -206,9 +207,9 @@ def routen(h) -> list[Route]:
     async def karte_hinzufuegen(request):
         kiste_id = _kiste_id(request)
         d = await h.json_daten(request)
-        unbekannt = set(d) - {"scryfall_id", "anzahl", "foil", "sprache", "zustand"}
+        unbekannt = set(d) - {"scryfall_id", "anzahl", "foil", "sprache", "zustand", "kaufpreis"}
         if unbekannt:
-            raise Fehler("Unbekannte Angabe. Erlaubt: scryfall_id, anzahl, foil, sprache, zustand.")
+            raise Fehler("Unbekannte Angabe. Erlaubt: scryfall_id, anzahl, foil, sprache, zustand, kaufpreis.")
         scryfall_id = _kennung(d.get("scryfall_id"), "Scryfall-ID")
         anzahl = _ganzzahl(d.get("anzahl", 1), "anzahl", 1, ANZAHL_MAX)
         foil = d.get("foil", False)
@@ -220,6 +221,7 @@ def routen(h) -> list[Route]:
         zustand = d.get("zustand", "near_mint")
         if zustand is not None and zustand not in ZUSTAENDE:
             raise Fehler("Unbekannter Zustand. Möglich: " + ", ".join(ZUSTAENDE) + ".")
+        kaufpreis = gewinn.preis_pruefen(d.get("kaufpreis"))
 
         daten = await run_in_threadpool(druck_nachschlagen, h, scryfall_id)
 
@@ -228,10 +230,14 @@ def routen(h) -> list[Route]:
             _kiste_holen(con, h.nutzer, kiste_id)
             schritt = schritte.neuer_schritt()
             spr = sprache or daten.get("sprache") or "en"
+            kauf = gewinn.felder(con, kaufpreis)
+            # Ein anderer Kaufpreis bleibt ein eigener Posten, sonst gälte er auch für die schon vorhandenen Karten
+            gleich = (" AND kaufpreis IS ? AND COALESCE(kaufpreis_waehrung, 'EUR') = 'EUR'", (kaufpreis,)) \
+                if gewinn.aktiv(con) else ("", ())
             da = con.execute(
                 "SELECT id, anzahl FROM karte WHERE nutzer_id = ? AND kiste_id = ? AND quelle = 'manuell' "
-                "AND scryfall_id = ? AND foil = ? AND sprache IS ? AND zustand IS ? ORDER BY id LIMIT 1",
-                (h.nutzer, kiste_id, daten["scryfall_id"], int(foil), spr, zustand)).fetchone()
+                "AND scryfall_id = ? AND foil = ? AND sprache IS ? AND zustand IS ?" + gleich[0] + " ORDER BY id LIMIT 1",
+                (h.nutzer, kiste_id, daten["scryfall_id"], int(foil), spr, zustand, *gleich[1])).fetchone()
             if da is not None:
                 if da["anzahl"] + anzahl > ANZAHL_MAX:
                     raise Fehler(f"Mehr als {ANZAHL_MAX} gleiche Karten in einem Posten gehen nicht.")
@@ -244,6 +250,7 @@ def routen(h) -> list[Route]:
                     "scryfall_id": daten["scryfall_id"], "oracle_id": daten["oracle_id"], "name": daten["name"],
                     "set_code": daten["set_code"], "nummer": daten["nummer"], "sprache": spr, "foil": int(foil),
                     "anzahl": anzahl, "status": "sicher", "geprueft": 1, "bild": daten["bild"], "zustand": zustand,
+                    **kauf,
                 }, schritt=schritt)
                 neu = True
             # Kartendaten sind abgeleitet (Katalog), ohne Historie; vorhandene bleiben unverändert.

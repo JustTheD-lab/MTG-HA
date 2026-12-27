@@ -128,7 +128,7 @@ eine Karte, bringt dich ein Knopf direkt zu genau diesem Druck bei Cardmarket.
 
 Das Dashboard zeigt dir, was deine Sammlung wert ist und wie sich ihr Wert entwickelt hat. Du siehst dort auch, welche
 Karten am teuersten sind und welche zuletzt am stärksten gestiegen oder gefallen sind. Wenn du bei deinen Karten den
-Kaufpreis einträgst, erfährst du außerdem, ob du im Plus oder im Minus liegst.
+Kaufpreis einträgst, gleich beim Hinzufügen oder später, erfährst du außerdem, ob du im Plus oder im Minus liegst.
 
 ### Decks und Kaufliste
 

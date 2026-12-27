@@ -13,7 +13,7 @@
 // nur über CSS (transform, opacity); bei „Bewegung reduzieren" sind die Dauern null.
 
 import { senden, bildUrl, esc, gehe, zurueck, BREITEN, vorliebe, geaendert as binderGeaendert,
-  adresse as serverAdresse, scryfallBild } from './gemeinsam.js';
+  adresse as serverAdresse, scryfallBild, kaufpreisLesen } from './gemeinsam.js';
 import { dialog, bestaetigen, dialogOffen } from './dialog.js';
 import { angemeldet, anmelden, knopf as anmeldeKnopf } from './anmeldung.js';
 import { grundText, gruendeListe, SPRACHEN, SELTENHEIT, sprachName } from './karte.js';
@@ -409,7 +409,7 @@ function druckDialog(fall) {
     (aktueller Druck), `sprache`, `foil`, `uebernehmen` (Beschriftung), `zusatz` (weitere Felder, siehe unten) und
     `speichern(wahl)`: Wird es angegeben, ruft der Dialog es beim Übernehmen auf (Fehler erscheinen im Dialog) und
     gibt dessen Ergebnis zurück. Ohne `speichern` kommt die Wahl `{ scryfall_id, sprache, foil, …zusatz }` zurück.
-    `zusatz`: Liste von { name, etikett, art: 'zahl'|'auswahl', wert, min, max, optionen: [{ wert, text }] }.
+    `zusatz`: Liste von { name, etikett, art: 'zahl'|'auswahl'|'preis' (Euro, leer = null), wert, min, max, optionen: [{ wert, text }] }.
     Bei Abbruch (Esc, Abbrechen) wird `null` zurückgegeben. */
 export async function druckWaehlen({
   titel: dialogTitel = 'Druck ändern', name = '', oracleId = null, scryfallId = null, sprache = null, foil: foilStart = false,
@@ -449,7 +449,9 @@ export async function druckWaehlen({
     const feldEl = z.art === 'auswahl'
       ? el('select', 'feld', z.optionen.map((o) => `<option value="${esc(o.wert)}"${o.wert === z.wert ? ' selected' : ''}>${esc(o.text)}</option>`).join(''))
       : el('input', 'feld');
-    if (z.art !== 'auswahl') {
+    if (z.art === 'preis') {
+      Object.assign(feldEl, { type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 12, placeholder: 'ohne' });
+    } else if (z.art !== 'auswahl') {
       feldEl.type = 'number';
       feldEl.inputMode = 'numeric';
       feldEl.min = String(z.min ?? 1);
@@ -607,6 +609,15 @@ export async function druckWaehlen({
       for (const { z, feldEl } of zusatzFelder) {
         if (z.art === 'auswahl') {
           gewaehlt[z.name] = feldEl.value;
+        } else if (z.art === 'preis') {
+          const preis = kaufpreisLesen(feldEl.value);
+          if (Number.isNaN(preis)) {
+            meldung.textContent = `${z.etikett}: bitte einen Betrag wie 2,50 eingeben oder das Feld leeren.`;
+            feldEl.focus();
+            uebernehmen.disabled = false;
+            return;
+          }
+          gewaehlt[z.name] = preis;
         } else {
           const n = Number(feldEl.value);
           if (!Number.isInteger(n) || n < (z.min ?? 1) || n > (z.max ?? 999)) {

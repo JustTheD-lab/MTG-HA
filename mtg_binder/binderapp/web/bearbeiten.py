@@ -43,7 +43,7 @@ from binderapp.db import erkennung, schritte
 from binderapp.db.datenbank import version
 from binderapp.db.seiten import raster_masse
 from binderapp.katalog import kartendaten
-from binderapp.preise import werte, zeitplan
+from binderapp.preise import gewinn, werte, zeitplan
 from binderapp.sortieren.einsortieren import sortierbar
 from binderapp.web.helfer import Fehler, fehler
 from binderapp.web.kisten import _ab_version_3
@@ -285,7 +285,7 @@ def _tasche_fuer_karte(con, nutzer: int, seite_id: int, zeile: int, spalte: int,
 
 
 def karte_einlegen(con, nutzer: int, seite_id: int, zeile, spalte, daten: dict, foil: bool,
-                   sprache: str | None) -> dict:
+                   sprache: str | None, kaufpreis: float | None = None) -> dict:
     seite = _seite_holen(con, nutzer, seite_id)
     zeile, spalte = _position(seite, zeile, spalte)
     t = _freie_stelle(con, seite_id, zeile, spalte)
@@ -296,7 +296,7 @@ def karte_einlegen(con, nutzer: int, seite_id: int, zeile, spalte, daten: dict, 
         "scryfall_id": daten["scryfall_id"], "oracle_id": daten["oracle_id"], "name": daten["name"],
         "set_code": daten["set_code"], "nummer": daten["nummer"], "sprache": sprache or daten.get("sprache") or "en",
         "foil": int(foil), "anzahl": 1, "status": "sicher", "geprueft": 1, "bild": daten["bild"],
-        "zustand": "near_mint",
+        "zustand": "near_mint", **gewinn.felder(con, kaufpreis),
     }, schritt=schritt)
     kartendaten.schreiben(con, daten, art="behalten")   # abgeleitet aus dem Katalog, ohne Historie
     return {"id": karte_id, "schritt": schritt, "tasche_id": tasche_id, "name": daten["name"],
@@ -482,16 +482,17 @@ def routen(h) -> list[Route]:
     async def einlegen(request):
         seite_id = int(request.path_params["id"])
         d = await h.json_daten(request)
-        if set(d) - {"zeile", "spalte", "scryfall_id", "foil", "sprache"}:
-            raise Fehler("Unbekannte Angabe. Erlaubt: zeile, spalte, scryfall_id, foil, sprache.")
+        if set(d) - {"zeile", "spalte", "scryfall_id", "foil", "sprache", "kaufpreis"}:
+            raise Fehler("Unbekannte Angabe. Erlaubt: zeile, spalte, scryfall_id, foil, sprache, kaufpreis.")
         scryfall_id = _kennung(d.get("scryfall_id"), "Scryfall-ID")
         foil = _foil(d.get("foil", False))
         sprache = d.get("sprache")
         if sprache is not None and (not isinstance(sprache, str) or sprache not in SPRACHEN):
             raise Fehler("Unbekannte Sprache. Möglich: " + ", ".join(SPRACHEN) + ".")
         daten = await run_in_threadpool(druck_nachschlagen, h, scryfall_id)
+        kaufpreis = gewinn.preis_pruefen(d.get("kaufpreis"))
         antwort = await _ausfuehren(lambda con: karte_einlegen(con, h.nutzer, seite_id, d.get("zeile"),
-                                                               d.get("spalte"), daten, foil, sprache))
+                                                               d.get("spalte"), daten, foil, sprache, kaufpreis))
         zeitplan.anstossen()   # Add-on: Preis des neuen Drucks bald nachtragen
         return JSONResponse(antwort, status_code=201)
 

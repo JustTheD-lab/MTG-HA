@@ -140,6 +140,15 @@ def preis_pruefen(wert) -> float | None:
     return round(float(wert), 2)
 
 
+def felder(con, kaufpreis: float | None) -> dict:
+    """Spalten für eine neue Karte mit Kaufpreis (leer ohne Preis); vor Version 11 mit Preis ein Fehler."""
+    if kaufpreis is None:
+        return {}
+    if not aktiv(con):
+        raise Fehler("Kaufpreise gibt es erst ab Datenbankversion 11.", 409)
+    return {"kaufpreis": kaufpreis, "kaufpreis_waehrung": WAEHRUNG}
+
+
 def setzen(con, nutzer: int, ids: list[int], kaufpreis: float | None) -> dict:
     """Kaufpreis (Euro je Karte) für alle Karten `ids` setzen oder mit None entfernen, als ein Schritt.
     Antwort: {schritt (None ohne Änderung), posten, karten, unveraendert}."""

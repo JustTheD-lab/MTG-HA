@@ -2146,6 +2146,7 @@ async function karteHinzufuegen() {
     zusatz: [
       { name: 'anzahl', etikett: 'Anzahl', art: 'zahl', wert: 1, min: 1, max: 999 },
       { name: 'zustand', etikett: 'Zustand', art: 'auswahl', wert: 'near_mint', optionen: ZUSTAENDE },
+      { name: 'kaufpreis', etikett: 'Kaufpreis (€ je Karte)', art: 'preis' },
     ],
     speichern: async (w) => {
       antwort = await senden(`/api/kiste/${s.id}/karte`, { daten: w });
