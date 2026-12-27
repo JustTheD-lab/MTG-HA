@@ -7,6 +7,7 @@ bleibt zum Zurückfallen. Geladen werden nur die Dateien, die Deckliste → PDF 
     <wurzel>/stand.json                 aktiv, vorher, letzte Suche, Meldung, gescheiterte Tags
     <wurzel>/staende/<tag>/code/        Dateien des Tags (mit LICENSE.md des Originals)
     <wurzel>/staende/<tag>/venv/        eigenes venv mit den gepinnten Paketen des Tags
+    <wurzel>/staende/<tag>/vorlage/     Schneidevorlage für Silhouette Studio (erst nach dem ersten Herunterladen)
     <wurzel>/staende/<tag>/stand.json   Commit, Zeitpunkte, Ergebnis des Testlaufs
 
 Nur Standardbibliothek; der Läufer (`laeufer.py`) läuft als eigener Prozess im venv des Stands.
@@ -45,6 +46,11 @@ AUSGENOMMEN = {"pyautogui", "pywinauto", "ezdxf", "split-image"}
 EINRICHTUNG = 2
 ANFORDERUNG = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._\-]*)(\[[A-Za-z0-9,._\-]+\])?\s*([<>=!~]=?\s*[A-Za-z0-9.*+!]+"
                          r"(\s*,\s*[<>=!~]=?\s*[A-Za-z0-9.*+!]+)*)?\s*(;[A-Za-z0-9 _.'\"<>=!~()]*)?$")
+# Schneidevorlage für Silhouette Studio, passend zu `laeufer.PDF_EINSTELLUNG` (A4, standard, mit Rand). Sie gehört nicht
+# zu den Kerndateien und kommt erst auf Knopfdruck, aus demselben Commit wie der aktive Stand.
+VORLAGE_MUSTER = re.compile(r"^cutting_templates/(a4-standard-v(\d{1,4})\.studio3)$")
+VORLAGE_NAME = re.compile(r"^a4-standard-v(\d{1,4})\.studio3$")
+VORLAGE_KENNUNG = b"silhouette"     # so beginnt jede .studio3-Datei
 DATEI_MAX = 8 * 1024 * 1024
 GESAMT_MAX = 30 * 1024 * 1024
 ANTWORT_MAX = 4 * 1024 * 1024
@@ -340,7 +346,47 @@ class Staende:
                 info = {}
         return {"aktiv": z["aktiv"], "vorher": z["vorher"], "gesucht": z.get("gesucht"), "meldung": z.get("meldung"),
                 "neuester": z.get("neuester"), "sucht": self.sucht, "eingerichtet": info.get("eingerichtet"),
-                "commit": (info.get("sha") or "")[:7] or None, "quelle": f"https://github.com/{REPO}"}
+                "commit": (info.get("sha") or "")[:7] or None, "quelle": f"https://github.com/{REPO}",
+                "vorlage": self._vorlage_da(z["aktiv"])}
+
+    # Schneidevorlage
+    def _vorlage_da(self, tag: str | None) -> str | None:
+        """Dateiname der schon geladenen Vorlage eines Stands."""
+        try:
+            namen = [p.name for p in (self.ordner(tag) / "vorlage").iterdir() if VORLAGE_NAME.match(p.name)] if tag else []
+        except (OSError, Standfehler):
+            return None
+        return max(namen, key=lambda n: int(VORLAGE_NAME.match(n).group(1)), default=None)
+
+    def vorlage(self) -> Path:
+        """Schneidevorlage des aktiven Stands; beim ersten Mal aus dem Original geladen, danach aus dem Ordner."""
+        tag = self.zustand()["aktiv"]
+        if not tag:
+            raise Standfehler("Silhouette Card Maker ist noch nicht eingerichtet.")
+        ordner = self.ordner(tag)
+        da = self._vorlage_da(tag)
+        if da:
+            return ordner / "vorlage" / da
+        try:
+            sha = json.loads((ordner / "stand.json").read_text(encoding="utf-8"))["sha"]
+            treffer = [m for p, _ in self.quelle.dateien(sha) if (m := VORLAGE_MUSTER.match(p))]
+            if not treffer:
+                raise Standfehler(f"Im Stand {tag} gibt es keine Schneidevorlage für A4 und Kartengröße standard.")
+            m = max(treffer, key=lambda t: int(t.group(2)))
+            inhalt = self.quelle.lesen(sha, m.group(0))
+        except (OSError, ValueError, KeyError, TypeError) as f:
+            raise Standfehler(f"Die Schneidevorlage ließ sich nicht laden: {f}")
+        if not inhalt.startswith(VORLAGE_KENNUNG):
+            raise Standfehler("Die geladene Datei ist keine Vorlage für Silhouette Studio.")
+        datei = ordner / "vorlage" / m.group(1)
+        teil = datei.with_suffix(f".{threading.get_ident()}.teil")
+        try:
+            datei.parent.mkdir(exist_ok=True)
+            teil.write_bytes(inhalt)
+            os.replace(teil, datei)
+        except OSError as f:
+            raise Standfehler(f"Die Schneidevorlage ließ sich nicht speichern: {f}")
+        return datei
 
     def _einrichtung(self, tag: str) -> int:
         try:

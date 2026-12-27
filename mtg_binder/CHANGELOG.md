@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.72.0
+- **Schneidevorlage für Silhouette Studio herunterladen.** Im Bereich „Proxys“ gibt es unter „PDF erzeugen“ einen
+  neuen Knopf. Er lädt die Vorlage für A4 und normale Kartengröße, passend zum aktiven Stand von Silhouette Card
+  Maker und damit zu den PDFs der App. Nach einem neuen Stand lädst du sie am besten neu herunter.
+
 ## 0.71.0
 - **Kaufpreis gleich beim Hinzufügen eintragen.** „Karte hinzufügen“ in der Kiste und das Einlegen in eine leere
   Tasche im Binder haben jetzt ein Feld für den Kaufpreis in Euro je Karte. Du kannst es leer lassen und den Preis

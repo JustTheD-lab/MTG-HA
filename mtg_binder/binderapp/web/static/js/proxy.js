@@ -16,8 +16,10 @@ const ZURUECK = sym('<path d="M15 5l-7 7 7 7"/>', 20);
 const HOCH = sym('<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>', 18);
 const LADEN = sym('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', 18);
 
-const DRUCKHINWEIS = 'Drucken: Tatsächliche Größe / 100 %, beidseitig an der langen Kante. '
-  + 'Schneiden in Silhouette Studio: Vorlage a4-standard-v5, Maschine „Cameo 5“ (3-Punkt-Passermarken).';
+/** Der Name der Vorlage kommt vom Add-on, sobald sie einmal geladen ist (die Nummer wechselt mit dem Stand). */
+const druckhinweis = () => 'Drucken: Tatsächliche Größe / 100 %, beidseitig an der langen Kante. '
+  + `Schneiden in Silhouette Studio: Vorlage ${wert(Z.daten.stand?.vorlage).replace(/\.studio3$/, '') || 'a4-standard'}, `
+  + 'Maschine „Cameo 5“ (3-Punkt-Passermarken).';
 const LIZENZ = 'MIT-Lizenz, © Alan Cha; Proxys nur für Casual und Playtesting.';
 const LAUFEND = ['wartet', 'waehlt', 'laedt', 'baut'];
 const DRUCKWAHL = { liste: 'Wie in der Liste', guenstig: 'Günstigster Druck', erster: 'Erster Druck' };
@@ -67,7 +69,7 @@ function meldung(bereich, text) {
   bereich.textContent = text || '';
 }
 
-const druckhinweisHtml = () => `<p class="proxy-druck" role="note">${esc(DRUCKHINWEIS)}</p>`;
+const druckhinweisHtml = () => `<p class="proxy-druck" role="note">${esc(druckhinweis())}</p>`;
 
 // ---------------------------------------------------------------- Eingabe
 
@@ -383,7 +385,34 @@ function erzeugenZeichnen() {
     + `<span class="proxy-hinweis" role="status">${esc(sperre)}</span></div>`
     + '<p class="meldung" role="alert" data-erzeugen-fehler></p>'
     + (z.auftrag ? `<div class="proxy-auftrag">${auftragHtml(z.auftrag)}</div>` : '')
-    + (z.auftrag?.zustand === 'fertig' ? '' : druckhinweisHtml());
+    + (z.auftrag?.zustand === 'fertig' ? '' : druckhinweisHtml())
+    + `<div class="proxy-zeile"><button type="button" class="knopf" data-vorlage>${LADEN}<span>Schneidevorlage herunterladen</span></button>`
+    + '<span class="proxy-hinweis" role="status" data-vorlage-status></span></div>';
+}
+
+/** Vorlage für Silhouette Studio: erst bereitlegen lassen (Fehler erscheinen hier), dann herunterladen. */
+async function vorlageLaden(knopf) {
+  const z = Z;
+  const status = () => z.teil.erzeugen.querySelector('[data-vorlage-status]');
+  knopf.disabled = true;
+  status().textContent = 'Vorlage wird geladen …';
+  try {
+    const { datei } = await holen('/api/proxy/vorlage');
+    if (Z !== z) return;
+    z.daten.stand = { ...z.daten.stand, vorlage: datei };
+    const a = Object.assign(document.createElement('a'), { href: adresse('api/proxy/vorlage/datei'), download: datei });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    erzeugenZeichnen();
+    pdfsZeichnen();
+    status().textContent = datei;
+  } catch (f) {
+    if (Z !== z) return;
+    status().textContent = fehlerSatz(f);
+    const k = z.teil.erzeugen.querySelector('[data-vorlage]');
+    if (k) k.disabled = false;
+  }
 }
 
 async function erzeugen() {
@@ -697,6 +726,7 @@ function verdrahten(bereich) {
     else if (k.matches('[data-deck-laden]')) deckUebernehmen();
     else if (k.matches('[data-archidekt-laden]')) archidektLaden();
     else if (k.matches('[data-erzeugen]')) erzeugen();
+    else if (k.matches('[data-vorlage]')) vorlageLaden(k);
     else if (k.dataset.weiter) weiter(k.dataset.weiter === 'ja');
     else if (k.dataset.rueck) {
       z.rueckseite = k.dataset.rueck;

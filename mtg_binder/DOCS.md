@@ -209,7 +209,9 @@ für Casual und Playtesting gedacht und bleiben als Proxy erkennbar.
 3. **„PDF erzeugen“**. Die Bilder kommen von Scryfall. Karten, die sich nicht laden lassen, zeigt die App vorher; erst
    du entscheidest, ob das PDF ohne sie entsteht.
 4. Drucken: **Tatsächliche Größe / 100 %**, beidseitig an der **langen Kante**. Schneiden in Silhouette Studio mit der
-   Vorlage `a4-standard-v5`, Maschine **„Cameo 5“**.
+   Vorlage `a4-standard`, Maschine **„Cameo 5“**. Die Vorlage bekommst du über **„Schneidevorlage herunterladen“** unter
+   „PDF erzeugen“. Sie passt immer zum aktiven Stand von Silhouette Card Maker; nach einem neuen Stand lädst du sie am
+   besten neu herunter.
 
 - **Archidekt-Link:** Link einfügen (`https://archidekt.com/decks/…`) und „Laden“. Übernommen werden Hauptdeck und
   Commander mit dem Druck aus Archidekt; Sideboard, Maybeboard und Kategorien „nicht im Deck“ fallen weg, Basic Lands

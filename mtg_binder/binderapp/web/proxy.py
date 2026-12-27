@@ -18,6 +18,8 @@ und gesetztem `BINDER_PROXY` (das Add-on setzt es, am PC gibt es den Bereich nic
     GET    /api/proxy/kalibrierung            Druckversatz der Rückseiten {x, y, winkel, geaendert, vorher}
     POST   /api/proxy/kalibrierung            {"x", "y", "winkel"} setzen oder {"ablesen": {"x", "y"}} dazuzählen
     GET    /api/proxy/kalibrierung/bogen      Kalibrierbogen A4 mit dem gespeicherten Versatz (PDF)
+    GET    /api/proxy/vorlage                 Schneidevorlage des aktiven Stands bereitlegen → {"datei"}
+    GET    /api/proxy/vorlage/datei           Download (.studio3 für Silhouette Studio)
     GET    /api/proxy/pdfs                    die letzten 50 PDFs
     GET    /api/proxy/pdf/{datei}             Download
     GET    /api/proxy/rueckseiten             Rückseiten (mit dem neutralen Beispiel)
@@ -231,6 +233,17 @@ def routen(h) -> list[Route]:
                             headers={"Cache-Control": "no-store"})
 
     @_fehler_umwandeln
+    async def vorlage(request):   # eigener Aufruf vor dem Download, damit die Oberfläche einen Fehler zeigen kann
+        pfad = await run_in_threadpool(_bereit().staende.vorlage)
+        return JSONResponse({"datei": pfad.name})
+
+    @_fehler_umwandeln
+    async def vorlage_datei(request):
+        pfad = await run_in_threadpool(_bereit().staende.vorlage)
+        return FileResponse(pfad, media_type="application/octet-stream", filename=pfad.name,
+                            headers={"Cache-Control": "no-store"})
+
+    @_fehler_umwandeln
     async def pdfs(request):
         return JSONResponse({"pdfs": await run_in_threadpool(_bereit().pdfs), "ablage": _ablage_ok()})
 
@@ -343,6 +356,8 @@ def routen(h) -> list[Route]:
         Route("/proxy/kalibrierung", kalibrierung),
         Route("/proxy/kalibrierung", kalibrierung_setzen, methods=["POST"]),
         Route("/proxy/kalibrierung/bogen", kalibrierbogen),
+        Route("/proxy/vorlage", vorlage),
+        Route("/proxy/vorlage/datei", vorlage_datei),
         Route("/proxy/pdfs", pdfs),
         Route("/proxy/pdf/{datei}", pdf),
         Route("/proxy/rueckseiten", rueckseiten),
