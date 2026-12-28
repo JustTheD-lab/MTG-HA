@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.73.0
+- **Bilder aus dem Trade-Binder teilen.** „Bilder teilen“ macht aus deinen Karten Bilder mit Preisen, zum Beispiel für
+  WhatsApp, mit bis zu neun Karten je Bild. Es nimmt alle angezeigten Karten oder nur die, die du auswählst.
+- Stellst du deine Karten mit TCG PowerTools bei Cardmarket ein, lädst du dort den Export deines Bestands als CSV und
+  danach in die App. Dann stehen deine eigenen Preise in den Bildern. Findet die App keinen eindeutigen eigenen Preis,
+  nimmt sie den Preis von Cardmarket und markiert die Karte. Jeden Preis kannst du vorher ändern.
+
 ## 0.72.0
 - **Schneidevorlage für Silhouette Studio herunterladen.** Im Bereich „Proxys“ gibt es unter „PDF erzeugen“ einen
   neuen Knopf. Er lädt die Vorlage für A4 und normale Kartengröße, passend zum aktiven Stand von Silhouette Card

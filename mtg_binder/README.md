@@ -20,7 +20,7 @@ Die App holt jeden Tag die Preise von Cardmarket und zeigt dir im Dashboard, was
 sich entwickelt. Sie kennt außerdem deine Decks, sagt dir, welche Karten dir noch fehlen, und zeigt dir, wenn eine
 davon unter deinen Wunschpreis fällt. Auf Wunsch listet sie dir doppelte Karten nach Preis sortiert auf und zeigt
 dir, welche Karten in deinen Decks nur als Proxy stecken. Was du verkaufen oder tauschen möchtest, sammelst du im
-Trade-Binder, der auch eine Liste deiner Verkäufe führt. Commander-Decks prüft sie auf Legalität und ordnet sie ins offizielle
+Trade-Binder, der auch eine Liste deiner Verkäufe führt und Bilder mit Preisen zum Teilen erstellt. Commander-Decks prüft sie auf Legalität und ordnet sie ins offizielle
 Bracket-System ein. Dazu kommen eine Übersicht aller Secret Lairs, der Druck von Proxys als PDF und
 Sensoren für Home Assistant.
 

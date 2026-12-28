@@ -86,6 +86,10 @@ werden aber nicht mehr für deine Decks vorgeschlagen. Ist eine Karte verkauft, 
 die App nimmt sie aus der Sammlung und führt sie in der Verkaufsliste mit Datum und Erlös. Überlegst du es dir anders,
 legt ein Knopf die Karte an ihren alten Platz zurück, und auch ein Verkauf lässt sich zurücknehmen.
 
+Über „Bilder teilen“ machst du aus den Karten Bilder mit Preisen, zum Beispiel für WhatsApp. Verkaufst du bei Cardmarket
+und stellst mit TCG PowerTools ein, lädst du dort den Export deines Bestands als CSV und danach in die App. Dann stehen
+deine eigenen Preise in den Bildern, sonst die Preise von Cardmarket. Jeden Preis kannst du vorher noch ändern.
+
 ### Bulk-Scan
 
 Große Mengen scannst du in einem Rutsch. Dazu hängst du dein Handy über einen Kartenauswurf wie den Card Slinger und

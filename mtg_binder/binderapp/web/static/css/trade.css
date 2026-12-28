@@ -27,3 +27,17 @@
   .trade-zeile--verkauf { grid-template-columns: minmax(0, 1fr) auto; }
   .trade-zeile--verkauf .trade-betrag { justify-items: start; }
 }
+/* Bilder teilen (js/tradebilder.js) */
+.trade-kopf { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.tb-haken { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.tb-haken input { width: 20px; height: 20px; accent-color: var(--messing); }
+.tb-angebote { display: grid; justify-items: start; gap: 8px; }
+.tb-angebote .dialog-text, .tb-meldung { margin: 0; }
+.tb-meldung:empty { display: none; }
+.trade-zeile.tb-zeile { grid-template-columns: minmax(0, 1fr) 8em; align-items: center; }
+.tb-zeile .trade-karte { grid-column: auto; }
+.tb-warnung { color: var(--warnung); }
+.tb-bilder { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; justify-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.tb-bilder li { display: grid; gap: 8px; justify-items: center; align-content: start; }
+.tb-bilder img { width: 100%; max-width: 480px; height: auto; border-radius: var(--radius); -webkit-touch-callout: default; }

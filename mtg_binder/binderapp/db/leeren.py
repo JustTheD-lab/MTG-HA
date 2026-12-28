@@ -69,6 +69,7 @@ def leeren(con) -> None:
     con.execute("PRAGMA defer_foreign_keys = ON")
     for tabelle in tabellen(con):   # Namen stammen aus sqlite_master, nie aus einer Anfrage
         con.execute(f'DELETE FROM "{tabelle}"')
+    con.execute("DELETE FROM dienst WHERE name = 'powertools'")   # eigene Angebotspreise (preise/angebote.py)
     if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").fetchone():
         con.execute("DELETE FROM sqlite_sequence")
     # Ganzzahl aus der eigenen Abfrage: PRAGMA nimmt keine Parameter

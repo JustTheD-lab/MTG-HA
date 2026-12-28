@@ -28,6 +28,7 @@ import { dialog, bestaetigen, dialogOffen } from './dialog.js';
 import { druckWaehlen } from './pruefen.js';
 import { kaufpreisFragen } from './kaufpreis.js';
 import { hineinlegen, kartenText as anzahlText, verkaeufeOeffnen, verkauftText, verkaufen, zuruecklegen, zurueckText } from './trade.js';
+import { bilderOeffnen } from './tradebilder.js';
 import { KISTENFARBEN, farbwahl, kistenAussehen } from './farbrad.js';
 
 const SEITE = 60;
@@ -80,6 +81,7 @@ const SYM = {
   stern: sym('<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.2 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/>'),
   faecher: sym('<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>'),
   rueck: sym('<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
+  bild: sym('<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17l5-4 3 2 3-3 4 4"/>'),
   kopie: sym('<rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M15 9V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H9"/>'),
 };
 const ANSICHT_TEXT = { kasten: 'Karteikasten', raster: 'Raster', liste: 'Liste' };
@@ -535,6 +537,7 @@ function geruestHtml(s) {
       <button type="button" class="knopf knopf-haupt kiste-verschieben" disabled>${SYM.weiter}<span>Verschieben nach …</span></button>
       <div class="kiste-wahl-knoepfe kiste-trade">
         <button type="button" class="knopf kiste-trade-hinein" disabled>In den Trade-Binder</button>
+        <button type="button" class="knopf kiste-trade-bilder" disabled>Bilder teilen …</button>
         <button type="button" class="knopf kiste-trade-verkauft" disabled>Verkauft …</button>
         <button type="button" class="knopf kiste-trade-zurueck" disabled>Zurücklegen</button>
       </div>
@@ -1282,6 +1285,8 @@ function adminZeichnen() {
     return;
   }
   if (s.kopf.trade) {
+    neu('kiste-bilderknopf', SYM.bild, 'Bilder teilen', 'Bilder mit Preisen für WhatsApp und Co. aus den angezeigten Karten erstellen',
+      () => bilderZeigen(false));
     neu('kiste-verkaeufeknopf', SYM.liste, 'Verkäufe', 'Liste der verkauften Karten ansehen', verkaeufeZeigen);
   }
   if (s.kopf.umraeumbar) {
@@ -1780,6 +1785,19 @@ async function tradeAktion(aktion, text) {
   if (!a) { wahlAnzeigen(); return; }
   await neuAufbauen({ wahlBehalten: true });
   hinweisZeigen(a.schritt ? text(a) : 'Nichts geändert: Die gewählten Karten liegen schon im Trade-Binder.', { schritt: a.schritt });
+}
+
+/** Verkaufsbilder: aus der Auswahl oder aus allen gerade angezeigten (gefilterten) Karten. */
+async function bilderZeigen(nurAuswahl) {
+  const s = S;
+  const wahl = nurAuswahl && !s.alleGefiltert
+    ? { karten: [...s.gewaehlt.keys()] }
+    : { auswahl: { kiste: s.id, abfrage: kartenFilter(s).toString() } };
+  try {
+    await bilderOeffnen(wahl);
+  } catch (f) {
+    if (S === s) hinweisZeigen(f.message, { art: 'fehler' });
+  }
 }
 
 async function verkaeufeZeigen() {
@@ -2425,7 +2443,8 @@ function verdrahten(s) {
     else if (b.classList.contains('kiste-kaufpreis')) kaufpreisFuerAuswahl();
     else if (b.classList.contains('kiste-trade-hinein')) {
       tradeAktion((wahl) => hineinlegen(wahl), (a) => `${anzahlText(a.karten)} in den Trade-Binder gelegt.`);
-    } else if (b.classList.contains('kiste-trade-verkauft')) tradeAktion(verkaufen, verkauftText);
+    } else if (b.classList.contains('kiste-trade-bilder')) bilderZeigen(true);
+    else if (b.classList.contains('kiste-trade-verkauft')) tradeAktion(verkaufen, verkauftText);
     else if (b.classList.contains('kiste-trade-zurueck')) tradeAktion(zuruecklegen, zurueckText);
     else if (b.dataset.wahl === 'seite') wahlAlleSeite();
     else if (b.dataset.wahl === 'gefiltert') wahlAlleGefiltert();

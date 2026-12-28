@@ -15,6 +15,10 @@ einer Verkaufsliste; bis dahin zählen die Karten zum Wert, aber nicht für Deck
     POST /api/trade/verkauft     {"posten": [{"karte_id", "anzahl", "preis"}]}: aus der Sammlung nehmen, Preis in Euro
                                  je Karte oder null (getauscht, verschenkt)
     GET  /api/trade/verkaeufe    Verkaufsliste, neueste zuerst, mit Summen
+    POST /api/trade/bilder       {"karten" | "auswahl"}: Karten für die Verkaufsbilder (js/tradebilder.js) mit Preisen
+                                 und eigenem Angebot aus TCG PowerTools (nur lesend)
+    POST /api/trade/angebote     Rumpf = CSV-Export aus TCG PowerTools, ersetzt die gemerkten Angebotspreise (ohne
+                                 Historie, preise/angebote.py) → {angebote, uebersprungen}
 
 Jede Änderung ist ein Bedienschritt mit Rückgängig (POST /api/schritt/{kennung}/rueckgaengig).
 """
@@ -30,16 +34,17 @@ from starlette.routing import Route
 from binderapp.db import datenbank, erkennung, schritte
 from binderapp.db.seiten import Fehler
 from binderapp.decks.bau import NICHT_KOPIEREN, _ziel
-from binderapp.preise import gewinn, werte
+from binderapp.preise import angebote, gewinn, werte
 from binderapp.sortieren import einsortieren
 from binderapp.web.helfer import fehler
 from binderapp.web.kisten import GROSSE_ID
-from binderapp.web.kistenschreiben import _ganzzahl, auswahl_ids, auswahl_lesen, verschieben
+from binderapp.web.kistenschreiben import _ganzzahl, auswahl_ids, auswahl_lesen, datei_lesen, verschieben
 
 __all__ = ["routen"]
 
 AB_VERSION = 28
 VERKAUF_MAX = 500          # so viele Posten höchstens in einem Verkauf (Dialog mit einer Zeile je Posten)
+BILDER_MAX = 90            # so viele Posten höchstens für Verkaufsbilder (10 Bilder mit je 9 Karten)
 LISTE_MAX = 1000           # so viele Verkäufe zeigt die Liste (die Summen zählen alle)
 # Felder der Karte, die der Verkauf festhält (die Karte selbst gibt es danach nicht mehr)
 VERKAUF_FELDER = ("scryfall_id", "oracle_id", "name", "set_code", "nummer", "sprache", "foil", "zustand", "kaufpreis",
@@ -201,6 +206,25 @@ def vorschlag(con, nutzer: int, ids: list[int]) -> dict:
                         "preis": (preise.get(k["id"]) or {}).get("wert")} for k in karten]}
 
 
+def bilder(con, nutzer: int, ids: list[int]) -> dict:
+    """Karten für die Verkaufsbilder: Bild, Preise aller Arten und das eigene Angebot aus TCG PowerTools."""
+    if len(ids) > BILDER_MAX:
+        raise Fehler(f"Höchstens {BILDER_MAX} Posten auf einmal, gewählt sind {len(ids)}. Bitte über „Auswählen“ oder "
+                     "die Filter weniger Karten nehmen.")
+    karten = [dict(k) for k in _karten(con, nutzer, ids)]
+    for k in karten:
+        z = con.execute("SELECT cardmarket_id FROM kartendaten WHERE scryfall_id = ?", (k["scryfall_id"],)).fetchone()
+        k["cardmarket_id"] = z[0] if z else None
+    stand, liste = angebote.laden(con)
+    eigene = angebote.zuordnen(liste, karten)
+    preise = werte.preise_fuer_karten(con, ids)
+    return {"preisart": werte.gewaehlt(con, nutzer), "preise_vom": werte.neuester_tag(con), "angebote_vom": stand,
+            "posten": [{**{f: k[f] for f in ("name", "set_code", "nummer", "sprache", "anzahl", "scryfall_id", "bild")},
+                        "karte_id": k["id"], "foil": bool(k["foil"]), "angebot": a,
+                        "preise": {n: v for n, v in preise.get(k["id"], {}).items() if n in werte.PREISARTEN}}
+                       for k, a in zip(karten, eigene)]}
+
+
 def posten_lesen(d: dict) -> list[tuple[int, int, float | None]]:
     """[(karte_id, anzahl, Preis je Karte oder None)] aus der Anfrage."""
     liste = d.get("posten")
@@ -327,16 +351,31 @@ def routen(h) -> list[Route]:
         ersatz = None if d.get("ersatz_kiste") is None else _ganzzahl(d["ersatz_kiste"], "ersatz_kiste", 1, GROSSE_ID - 1)
         return JSONResponse(await schreiben(lambda con: zuruecklegen(con, h.nutzer, ids(con), ersatz)))
 
-    @h.schreibend
-    async def verkauf_vorschlag(request):
+    async def zur_auswahl(request, arbeit):
+        """Nur lesende Auskunft zu den gewählten Karten."""
         ids = await auswahl(await h.json_daten(request), set())
 
         def lesen():
             with closing(h.db()) as con:
                 con.execute("BEGIN")
                 _pruefen(con)
-                return vorschlag(con, h.nutzer, ids(con))
+                return arbeit(con, h.nutzer, ids(con))
         return JSONResponse(await run_in_threadpool(lesen))
+
+    @h.schreibend
+    async def verkauf_vorschlag(request):
+        return await zur_auswahl(request, vorschlag)
+
+    @h.schreibend
+    async def verkaufsbilder(request):
+        return await zur_auswahl(request, bilder)
+
+    @h.schreibend
+    async def angebote_laden(request):
+        liste, uebersprungen = await run_in_threadpool(
+            angebote.lesen, await datei_lesen(request, angebote.MAX_BYTES))
+        await schreiben(lambda con: angebote.speichern(con, liste))
+        return JSONResponse({"angebote": len(liste), "uebersprungen": uebersprungen})
 
     @h.schreibend
     async def verkauft(request):
@@ -351,4 +390,6 @@ def routen(h) -> list[Route]:
         Route("/trade/vorschlag", verkauf_vorschlag, methods=["POST"]),
         Route("/trade/verkauft", verkauft, methods=["POST"]),
         Route("/trade/verkaeufe", liste),
+        Route("/trade/bilder", verkaufsbilder, methods=["POST"]),
+        Route("/trade/angebote", angebote_laden, methods=["POST"]),
     ]
