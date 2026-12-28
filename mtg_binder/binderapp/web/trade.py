@@ -17,6 +17,8 @@ einer Verkaufsliste; bis dahin zählen die Karten zum Wert, aber nicht für Deck
     GET  /api/trade/verkaeufe    Verkaufsliste, neueste zuerst, mit Summen
     POST /api/trade/bilder       {"karten" | "auswahl"}: Karten für die Verkaufsbilder (js/tradebilder.js) mit Preisen
                                  und eigenem Angebot aus TCG PowerTools (nur lesend)
+    PUT  /api/trade/preis        {"karte_id", "preis"}: eigenen Verkaufspreis merken (Euro je Karte, null entfernt ihn);
+                                 er gilt für die nächsten Verkaufsbilder und als Vorschlag bei „Verkauft“
     POST /api/trade/angebote     Rumpf = CSV-Export aus TCG PowerTools, ersetzt die gemerkten Angebotspreise (ohne
                                  Historie, preise/angebote.py) → {angebote, uebersprungen}
 
@@ -43,6 +45,7 @@ from binderapp.web.kistenschreiben import _ganzzahl, auswahl_ids, auswahl_lesen,
 __all__ = ["routen"]
 
 AB_VERSION = 28
+AB_VERSION_PREIS = 29      # eigener Verkaufspreis je Karte
 VERKAUF_MAX = 500          # so viele Posten höchstens in einem Verkauf (Dialog mit einer Zeile je Posten)
 BILDER_MAX = 90            # so viele Posten höchstens für Verkaufsbilder (10 Bilder mit je 9 Karten)
 LISTE_MAX = 1000           # so viele Verkäufe zeigt die Liste (die Summen zählen alle)
@@ -173,8 +176,10 @@ def zuruecklegen(con, nutzer: int, ids: list[int], ersatz_kiste: int | None = No
     for k, spalte, ort in wege:
         zwilling = _zwilling(con, k, spalte, ort)
         if zwilling is not None:
-            schritte.aendern_genau(con, nutzer, "karte", zwilling["id"], {"anzahl": zwilling["anzahl"] + k["anzahl"]},
-                                   schritt=schritt)
+            felder = {"anzahl": zwilling["anzahl"] + k["anzahl"]}
+            if _verkaufspreis(k) is not None:   # der zuletzt eingegebene Preis geht nicht verloren
+                felder["verkaufspreis"] = k["verkaufspreis"]
+            schritte.aendern_genau(con, nutzer, "karte", zwilling["id"], felder, schritt=schritt)
             schritte.loeschen(con, nutzer, "karte", k["id"], schritt=schritt)
         else:
             schritte.aendern_genau(con, nutzer, "karte", k["id"], {
@@ -196,6 +201,29 @@ def zuruecklegen(con, nutzer: int, ids: list[int], ersatz_kiste: int | None = No
 # ---------------------------------------------------------------- Verkaufen
 
 
+def _verkaufspreis(k) -> float | None:
+    """Zuletzt eingegebener Verkaufspreis der Karte (vor Version 29 fehlt die Spalte)."""
+    return k["verkaufspreis"] if "verkaufspreis" in k.keys() else None
+
+
+def _preis_lesen(preis) -> float | None:
+    if preis is None:
+        return None
+    if isinstance(preis, bool) or not isinstance(preis, (int, float)) or not 0 <= preis <= gewinn.PREIS_MAX:
+        raise Fehler("Der Verkaufspreis muss eine Zahl von 0 bis 100.000 sein (Euro je Karte).")
+    return round(float(preis), 2)
+
+
+def preis_merken(con, nutzer: int, karte_id: int, preis: float | None) -> dict:
+    """Eigenen Verkaufspreis an der Karte merken oder mit None entfernen, als ein Schritt."""
+    if datenbank.version(con) < AB_VERSION_PREIS:
+        raise Fehler(f"Verkaufspreise merkt sich die App ab Datenbankversion {AB_VERSION_PREIS}.", 409)
+    _karten(con, nutzer, [karte_id])
+    schritt = schritte.neuer_schritt()
+    neu = schritte.aendern_genau(con, nutzer, "karte", karte_id, {"verkaufspreis": preis}, schritt=schritt)
+    return {"schritt": schritt if neu else None, "verkaufspreis": preis}
+
+
 def vorschlag(con, nutzer: int, ids: list[int]) -> dict:
     if len(ids) > VERKAUF_MAX:
         raise Fehler(f"Höchstens {VERKAUF_MAX} Posten in einem Verkauf. Bitte weniger auswählen.")
@@ -203,7 +231,8 @@ def vorschlag(con, nutzer: int, ids: list[int]) -> dict:
     preise = werte.preise_fuer_karten(con, ids, werte.gewaehlt(con))
     return {"posten": [{"karte_id": k["id"], "name": k["name"], "set_code": k["set_code"], "nummer": k["nummer"],
                         "sprache": k["sprache"], "foil": bool(k["foil"]), "anzahl": k["anzahl"],
-                        "preis": (preise.get(k["id"]) or {}).get("wert")} for k in karten]}
+                        "preis": _verkaufspreis(k) if _verkaufspreis(k) is not None
+                        else (preise.get(k["id"]) or {}).get("wert")} for k in karten]}
 
 
 def bilder(con, nutzer: int, ids: list[int]) -> dict:
@@ -220,7 +249,7 @@ def bilder(con, nutzer: int, ids: list[int]) -> dict:
     preise = werte.preise_fuer_karten(con, ids)
     return {"preisart": werte.gewaehlt(con, nutzer), "preise_vom": werte.neuester_tag(con), "angebote_vom": stand,
             "posten": [{**{f: k[f] for f in ("name", "set_code", "nummer", "sprache", "anzahl", "scryfall_id", "bild")},
-                        "karte_id": k["id"], "foil": bool(k["foil"]), "angebot": a,
+                        "karte_id": k["id"], "foil": bool(k["foil"]), "angebot": a, "verkaufspreis": _verkaufspreis(k),
                         "preise": {n: v for n, v in preise.get(k["id"], {}).items() if n in werte.PREISARTEN}}
                        for k, a in zip(karten, eigene)]}
 
@@ -234,13 +263,9 @@ def posten_lesen(d: dict) -> list[tuple[int, int, float | None]]:
     for p in liste:
         if not isinstance(p, dict) or set(p) - {"karte_id", "anzahl", "preis"}:
             raise Fehler("Jeder Posten braucht „karte_id“ und „anzahl“, dazu wahlweise „preis“.")
-        preis = p.get("preis")
-        if preis is not None and (isinstance(preis, bool) or not isinstance(preis, (int, float))
-                                  or not 0 <= preis <= gewinn.PREIS_MAX):
-            raise Fehler("Der Verkaufspreis muss eine Zahl von 0 bis 100.000 sein (Euro je Karte).")
         aus.append((_ganzzahl(p.get("karte_id"), "karte_id", 1, GROSSE_ID - 1),
                     _ganzzahl(p.get("anzahl"), "anzahl", 1, datenbank.ANZAHL_MAX),
-                    None if preis is None else round(float(preis), 2)))
+                    _preis_lesen(p.get("preis"))))
     if len({p[0] for p in aus}) != len(aus):
         raise Fehler("Jede Karte darf nur einmal vorkommen.")
     return aus
@@ -371,6 +396,14 @@ def routen(h) -> list[Route]:
         return await zur_auswahl(request, bilder)
 
     @h.schreibend
+    async def preis_setzen(request):
+        d = await h.json_daten(request)
+        if set(d) != {"karte_id", "preis"}:
+            raise Fehler("Bitte „karte_id“ und „preis“ (Euro oder null) angeben.")
+        kid, preis = _ganzzahl(d["karte_id"], "karte_id", 1, GROSSE_ID - 1), _preis_lesen(d["preis"])
+        return JSONResponse(await schreiben(lambda con: preis_merken(con, h.nutzer, kid, preis)))
+
+    @h.schreibend
     async def angebote_laden(request):
         liste, uebersprungen = await run_in_threadpool(
             angebote.lesen, await datei_lesen(request, angebote.MAX_BYTES))
@@ -391,5 +424,6 @@ def routen(h) -> list[Route]:
         Route("/trade/verkauft", verkauft, methods=["POST"]),
         Route("/trade/verkaeufe", liste),
         Route("/trade/bilder", verkaufsbilder, methods=["POST"]),
+        Route("/trade/preis", preis_setzen, methods=["PUT"]),
         Route("/trade/angebote", angebote_laden, methods=["POST"]),
     ]

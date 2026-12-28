@@ -4,10 +4,12 @@
 //   bilderOeffnen(wahl)   Dialog mit Preisen je Karte, danach die fertigen Bilder zum Teilen und Speichern
 //
 // Preise: eigene Angebotspreise aus dem CSV-Export von TCG PowerTools, sonst die gewählte Cardmarket-Preisart. Jeder
-// Preis lässt sich vor dem Erstellen ändern (nur für diese Bilder, nichts davon wird gespeichert).
+// Preis lässt sich vor dem Erstellen ändern. Ein eingegebener Preis bleibt an der Karte gespeichert (`verkaufspreis`)
+// und gilt beim nächsten Mal vor allen anderen; ein geleertes Feld oder „Vorschlag nehmen“ entfernt ihn.
 
 import { PREISARTEN, bildUrl, esc, euro, kaufpreisLesen, scryfallBild, senden, vorliebe } from './gemeinsam.js';
 import { dialog } from './dialog.js';
+import { flaggeBild, flaggeHtml } from './flaggen.js';
 
 const BREITE = 1080;
 const RAND = 36;
@@ -30,8 +32,8 @@ function knopf(text, klasse, wenn) {
   return b;
 }
 
-/** Preis einer Karte und woher er kommt. `eigene`: zuerst das eigene Angebot, sonst die Preisart `art`. */
-function preisVon(p, eigene, art) {
+/** Vorgeschlagener Preis und woher er kommt. `eigene`: zuerst das eigene Angebot, sonst die Preisart `art`. */
+function vorschlagVon(p, eigene, art) {
   const markt = p.preise[art] ?? null;
   const marktText = markt == null ? 'kein Cardmarket-Preis' : `Cardmarket ${PREISARTEN[art].name}`;
   if (!eigene) return { preis: markt, text: marktText };
@@ -57,10 +59,50 @@ export async function bilderOeffnen(wahl) {
   let werte = [];   // Text der Preisfelder, je Posten
   let mitPreis = true;
 
-  const herkunft = (p) => preisVon(p, quelle === EIGENE, quelle === EIGENE ? daten.preisart : quelle);
-  const vorbelegen = () => {
-    werte = daten.posten.map((p) => herkunft(p).preis).map((v) => (v == null ? '' : v.toFixed(2).replace('.', ',')));
+  let kette = Promise.resolve();   // Speichern der Preise, eins nach dem anderen
+  const beruehrt = new Set();      // Posten mit Eingaben, die noch nicht gespeichert sind
+
+  /** Gespeicherter Preis der Karte, sonst der Vorschlag der gewählten Quelle. */
+  const herkunft = (p) => {
+    const v = vorschlagVon(p, quelle === EIGENE, quelle === EIGENE ? daten.preisart : quelle);
+    if (p.verkaufspreis == null) return v;
+    return { preis: p.verkaufspreis, zustand: v.zustand, gespeichert: true,
+      text: `gespeicherter Preis, Vorschlag ${v.preis == null ? 'keiner' : euro(v.preis)}` };
   };
+  const alsText = (v) => (v == null ? '' : v.toFixed(2).replace('.', ','));
+  const vorbelegen = () => {
+    werte = daten.posten.map((p) => herkunft(p).preis).map(alsText);
+  };
+
+  /** Eingegebenen Preis an der Karte speichern; leer entfernt ihn, Unlesbares bleibt nur im Feld. */
+  function sichern(i) {
+    if (!beruehrt.delete(i)) return;
+    const p = daten.posten[i];
+    const preis = kaufpreisLesen(werte[i]);
+    if (Number.isNaN(preis)) return;
+    kette = kette.then(async () => {
+      if ((p.verkaufspreis ?? null) === preis) return;
+      try {
+        p.verkaufspreis = (await senden('/api/trade/preis', { methode: 'PUT', daten: { karte_id: p.karte_id, preis } })).verkaufspreis;
+        if (offen) herkunftZeigen(i);
+      } catch (f) {
+        beruehrt.add(i);
+        if (offen) fehlerZeigen(`Preis von „${p.name}“ nicht gespeichert: ${f.message}`);
+      }
+    });
+  }
+  d.fertig.then(() => [...beruehrt].forEach(sichern));   // Dialog geschlossen, während ein Feld noch offen war
+
+  function herkunftHtml(p, i) {
+    const h = herkunft(p);
+    return `<span class="${h.warnung ? 'tb-warnung' : ''}">${esc(h.text)}</span>${h.gespeichert
+      ? ` <button type="button" class="tb-vorschlag" data-i="${i}" aria-label="Vorschlag nehmen für ${esc(p.name)}">Vorschlag nehmen</button>` : ''}`;
+  }
+
+  function herkunftZeigen(i) {
+    const e = inhalt.querySelector(`.tb-herkunft[data-i="${i}"]`);
+    if (e) e.innerHTML = herkunftHtml(daten.posten[i], i);
+  }
 
   function auswahlZeigen() {
     const arten = Object.entries(PREISARTEN).filter(([a]) => daten.posten.some((p) => a in p.preise) || a === daten.preisart);
@@ -81,23 +123,44 @@ export async function bilderOeffnen(wahl) {
       <ul class="trade-liste" role="list">${daten.posten.map((p, i) => {
     const h = herkunft(p);
     return `<li class="trade-zeile tb-zeile"><span class="trade-karte"><span class="trade-name">${p.anzahl > 1 ? `${zahl(p.anzahl)}× ` : ''}${esc(p.name)}${p.foil ? '<span class="trade-foil">Foil</span>' : ''}</span>
-        <span class="trade-druck">${esc(druckText(p, h.zustand))}</span>
-        <span class="trade-druck${h.warnung ? ' tb-warnung' : ''}">${esc(h.text)}</span></span>
+        <span class="trade-druck">${flaggeHtml(p.sprache)}${esc(druckText(p, h.zustand))}</span>
+        <span class="trade-druck tb-herkunft" data-i="${i}">${herkunftHtml(p, i)}</span></span>
       <label class="trade-feld"><span>€ je Karte</span><input class="feld tb-preis" data-i="${i}" type="text" inputmode="decimal"
         autocomplete="off" maxlength="12" placeholder="auf Anfrage" value="${esc(werte[i])}"></label></li>`;
   }).join('')}</ul>
       <p class="dialog-text trade-fehler" role="alert" hidden></p>`;
     const eins = (k) => inhalt.querySelector(k);
     eins('.tb-quelle').value = quelle;
-    eins('.tb-quelle').addEventListener('change', (e) => { quelle = e.target.value; vorbelegen(); auswahlZeigen(); });
+    eins('.tb-quelle').addEventListener('change', (e) => { quelle = e.target.value; beruehrt.clear(); vorbelegen(); auswahlZeigen(); });
     eins('.tb-preise').addEventListener('change', (e) => { mitPreis = e.target.checked; });
     eins('.tb-titel').addEventListener('change', (e) => vorliebe('tradebilder.titel', e.target.value.trim()));
     eins('.tb-name').addEventListener('change', (e) => vorliebe('tradebilder.name', e.target.value.trim()));
     eins('.trade-liste').addEventListener('input', (e) => {
       if (!e.target.matches('.tb-preis')) return;
       werte[Number(e.target.dataset.i)] = e.target.value;
+      beruehrt.add(Number(e.target.dataset.i));
       e.target.removeAttribute('aria-invalid');
       eins('.trade-fehler').hidden = true;
+    });
+    eins('.trade-liste').addEventListener('change', (e) => {
+      if (e.target.matches('.tb-preis')) sichern(Number(e.target.dataset.i));
+    });
+    eins('.trade-liste').addEventListener('click', async (e) => {
+      const b = e.target.closest('.tb-vorschlag');
+      if (!b) return;
+      const i = Number(b.dataset.i);
+      werte[i] = '';
+      beruehrt.add(i);
+      sichern(i);
+      await kette;
+      const p = daten.posten[i];
+      if (!offen || p.verkaufspreis != null) return;
+      werte[i] = alsText(herkunft(p).preis);
+      const feld = inhalt.querySelector(`.tb-preis[data-i="${i}"]`);
+      if (!feld) return;
+      feld.value = werte[i];
+      feld.removeAttribute('aria-invalid');
+      feld.focus();
     });
     eins('.tb-angebote').append(knopf(daten.angebote_vom ? 'Neue Liste laden …' : 'Liste laden …', '', dateiWaehlen));
     d.fuss.replaceChildren(knopf('Abbrechen', '', () => d.schliessen(undefined)), knopf('Bilder erstellen', 'knopf-haupt', erstellen));
@@ -118,12 +181,14 @@ export async function bilderOeffnen(wahl) {
       if (!datei) return;
       try {
         const a = await senden('/api/trade/angebote', { datei });
+        await kette;
         daten = await senden('/api/trade/bilder', { daten: wahl });
         if (!offen) return;
         const treffer = daten.posten.filter((p) => p.angebot?.preis != null).length;
         meldung = `${zahl(a.angebote)} Angebote gelesen, eigener Preis für ${zahl(treffer)} von ${zahl(daten.posten.length)} Posten gefunden.`
           + (a.uebersprungen ? ` ${zahl(a.uebersprungen)} Zeilen ohne lesbaren Preis oder mit unbekannten Angaben übersprungen.` : '');
         quelle = EIGENE;
+        beruehrt.clear();
         vorbelegen();
         auswahlZeigen();
       } catch (f) {
@@ -200,7 +265,7 @@ export async function bilderOeffnen(wahl) {
 }
 
 function druckText(p, zustand) {
-  return [p.set_code?.toUpperCase(), p.nummer && `#${p.nummer}`, p.sprache?.toUpperCase(), zustand].filter(Boolean).join(' · ');
+  return [p.set_code?.toUpperCase(), p.nummer && `#${p.nummer}`, zustand].filter(Boolean).join(' · ');
 }
 
 // ---------- Zeichnen ----------
@@ -240,6 +305,15 @@ function schreiben(c, text, x, y, { groesse, staerke = 500, farbe = FARBE.text, 
   c.fillText(kuerzen(c, text, breite), x, y);
 }
 
+/** Flagge der Kartensprache, `unten` ist ihre Unterkante; heller Rand, damit sich auch dunkle Flaggen abheben. */
+function flaggeZeichnen(c, bild, x, unten, breite) {
+  const hoehe = breite * 2 / 3;
+  const rand = Math.max(2, breite * 0.05);
+  c.fillStyle = FARBE.text;
+  c.fillRect(x - rand, unten - hoehe - rand, breite + 2 * rand, hoehe + 2 * rand);
+  c.drawImage(bild, x, unten - hoehe, breite, hoehe);
+}
+
 async function zeichnen(posten, { titel, name, mitPreis, stand }, weiter) {
   await Promise.all([500, 600, 700].map((s) => document.fonts.load(`${s} 30px Inter`))).catch(() => null);
   const seiten = Math.ceil(posten.length / JE_BILD);
@@ -247,7 +321,7 @@ async function zeichnen(posten, { titel, name, mitPreis, stand }, weiter) {
   let ohneBild = 0;
   for (let s = 0; s < seiten && weiter(); s += 1) {
     const teil = posten.slice(s * JE_BILD, (s + 1) * JE_BILD);
-    const bilder = await Promise.all(teil.map(kartenbild));
+    const [bilder, flaggen] = await Promise.all([Promise.all(teil.map(kartenbild)), Promise.all(teil.map((p) => flaggeBild(p.sprache)))]);
     ohneBild += bilder.filter((b) => !b).length;
     // Alle Bilder einer Reihe gleich aufgeteilt; nur ein einzelnes kleines Bild bekommt größere Karten
     const spalten = seiten > 1 || teil.length > 4 ? 3 : Math.min(teil.length, 2);
@@ -278,7 +352,9 @@ async function zeichnen(posten, { titel, name, mitPreis, stand }, weiter) {
       else schreiben(c, p.name, x + 20, y + kh / 2, { groesse: 26, staerke: 600, breite: kb - 40 });
       c.restore();
       schreiben(c, `${p.anzahl > 1 ? `${p.anzahl}× ` : ''}${p.name}`, x, y + kh + 34, { groesse: 25, staerke: 600, breite: kb });
-      schreiben(c, `${p.foil ? 'Foil · ' : ''}${druckText(p, p.zustand)}`, x, y + kh + 62, { groesse: 20, farbe: FARBE.text2, breite: kb });
+      if (flaggen[i]) flaggeZeichnen(c, flaggen[i], x + kb * 0.045, y + kh - kb * 0.035, kb * 0.13);
+      const angaben = [p.foil && 'Foil', !flaggen[i] && p.sprache?.toUpperCase(), druckText(p, p.zustand)].filter(Boolean).join(' · ');
+      schreiben(c, angaben, x, y + kh + 62, { groesse: 20, farbe: FARBE.text2, breite: kb });
       if (mitPreis) {
         const preis = p.preis == null ? 'auf Anfrage' : `${euro(p.preis)}${p.anzahl > 1 ? ' je Karte' : ''}`;
         schreiben(c, preis, x, y + kh + 108, { groesse: p.anzahl > 1 || p.preis == null ? 34 : 40, staerke: 700, farbe: FARBE.messing, breite: kb });

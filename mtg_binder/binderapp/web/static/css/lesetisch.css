@@ -518,3 +518,9 @@
   border-radius: 999px; background: rgba(26, 20, 8, 0.88); color: var(--messing-hell);
   font-size: max(10px, calc(var(--tasche-b) * 0.1)); font-weight: 700; line-height: 1.6; white-space: nowrap; pointer-events: none;
 }
+
+/* Sprachflagge auf der Karte: unten links über dem Preisstreifen, die Anzahl rückt daneben */
+.tisch-tasche > .flagge { position: absolute; z-index: 3; left: 6%; bottom: 9%; pointer-events: none;
+  width: max(15px, calc(var(--tasche-b) * 0.15)); height: auto; aspect-ratio: 3 / 2; }
+.tisch-tasche > .flagge-text { width: auto; aspect-ratio: auto; }
+.tisch-tasche > .flagge ~ .tisch-anzahl { left: calc(6% + max(15px, calc(var(--tasche-b) * 0.15)) + 5px); bottom: 8%; }

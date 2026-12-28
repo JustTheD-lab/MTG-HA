@@ -88,7 +88,8 @@ legt ein Knopf die Karte an ihren alten Platz zurück, und auch ein Verkauf läs
 
 Über „Bilder teilen“ machst du aus den Karten Bilder mit Preisen, zum Beispiel für WhatsApp. Verkaufst du bei Cardmarket
 und stellst mit TCG PowerTools ein, lädst du dort den Export deines Bestands als CSV und danach in die App. Dann stehen
-deine eigenen Preise in den Bildern, sonst die Preise von Cardmarket. Jeden Preis kannst du vorher noch ändern.
+deine eigenen Preise in den Bildern, sonst die Preise von Cardmarket. Jeden Preis kannst du vorher noch ändern, und
+die App merkt ihn sich fürs nächste Mal. Eine kleine Flagge auf jeder Karte zeigt ihre Sprache.
 
 ### Bulk-Scan
 

@@ -617,3 +617,9 @@
 .kiste-kachel .kiste-fhinweis {
   position: absolute; left: 6px; top: 6px; margin: 0; background: rgba(26, 20, 8, 0.85); z-index: 2;
 }
+
+/* Sprachflagge auf der Kachel: unten links, die Anzahl rückt daneben */
+.kiste-kachel > .flagge { position: absolute; z-index: 2; left: 6px; bottom: 9px; width: 24px; height: 16px; }
+.kiste-kachel > .flagge-text { width: auto; height: auto; }
+.kiste-kachel:has(.preis-streifen) > .flagge { bottom: calc(6.25% + 8px); }
+.kiste-kachel > .flagge ~ .kachel-anz { left: 37px; }

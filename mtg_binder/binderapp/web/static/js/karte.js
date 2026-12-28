@@ -13,6 +13,7 @@ import { holen, bildUrl, bildSrcset, BREITEN, esc, zurueck, bewegungReduziert, v
 import { cmAdresse } from './cardmarket.js';
 import { kaufpreisFragen } from './kaufpreis.js';
 import { hineinlegen, kartenText, melden, mengeFragen, verkauftText, verkaufen, zuruecklegen, zurueckText } from './trade.js';
+import { SPRACHEN, flaggeHtml, sprachName } from './flaggen.js';
 import { dialogOffen } from './dialog.js';
 import { angemeldet, anmelden } from './anmeldung.js';
 import { bearbeiten } from './pruefen.js';  // gegenseitiger Import: wird erst beim Antippen gebraucht
@@ -24,12 +25,7 @@ const buehne = document.getElementById('buehne');
 let offen = null;
 
 /** Sprachen, die die Prüfansicht setzen kann (Reihenfolge wie im Auswahlfeld). */
-export const SPRACHEN = {
-  de: 'Deutsch', en: 'Englisch', fr: 'Französisch', it: 'Italienisch', es: 'Spanisch', pt: 'Portugiesisch',
-  ja: 'Japanisch', ko: 'Koreanisch', ru: 'Russisch', zhs: 'Chinesisch (vereinfacht)', zht: 'Chinesisch (traditionell)',
-  la: 'Latein', he: 'Hebräisch', ar: 'Arabisch', grc: 'Altgriechisch', ph: 'Phyrexianisch',
-};
-export const sprachName = (code) => SPRACHEN[code] ?? (code ? String(code).toUpperCase() : '–');
+export { SPRACHEN, sprachName };
 /** Seltenheit wie bei Scryfall, auf Deutsch. */
 export const SELTENHEIT = {
   common: 'Gewöhnlich', uncommon: 'Ungewöhnlich', rare: 'Selten', mythic: 'Mythisch selten',
@@ -48,7 +44,7 @@ const FELDER = {
   name: 'Name', set: 'Set', set_code: 'Set', nummer: 'Nummer', sprache: 'Sprache', foil: 'Foil',
   anzahl: 'Anzahl', status: 'Erkennung', konfidenz: 'Konfidenz', gruende: 'Gründe',
   geprueft: 'Von dir geprüft', bild: 'Scryfall-Bild', ausschnitt: 'Foto-Ausschnitt',
-  kaufpreis: 'Kaufpreis', kaufpreis_waehrung: 'Währung des Kaufpreises',
+  kaufpreis: 'Kaufpreis', kaufpreis_waehrung: 'Währung des Kaufpreises', verkaufspreis: 'Verkaufspreis',
 };
 const HAKEN = '<svg class="karte-haken" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>';
 const KREUZ = '<svg class="karte-kreuz" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -62,7 +58,7 @@ function wert(feld, v) {
   if (feld === 'status') return ERKENNUNG[v] ?? String(v);
   if (feld === 'konfidenz') return prozent(v);
   if (feld === 'sprache') return SPRACHEN[v] ?? String(v);
-  if (feld === 'kaufpreis' && typeof v === 'number') return v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if ((feld === 'kaufpreis' || feld === 'verkaufspreis') && typeof v === 'number') return v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }
@@ -468,7 +464,7 @@ function inhaltHtml(k) {
     </div>
     <section class="karte-etikett" aria-labelledby="karte-titel">
       <h2 id="karte-titel" class="karte-name">${esc(k.name)}</h2>
-      ${druck ? `<p class="karte-druck">${esc(druck)}</p>` : ''}
+      ${druck ? `<p class="karte-druck">${flaggeHtml(k.sprache)}${esc(druck)}</p>` : ''}
       ${aktionenHtml(k)}
       ${kartentextHtml(k)}
       ${preiseHtml(k)}

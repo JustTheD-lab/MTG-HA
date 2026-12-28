@@ -275,3 +275,10 @@ select.feld { appearance: none; padding-right: 36px;
 /* Anmelde-Knopf in den Kopfleisten (js/anmeldung.js) */
 .anmelde-knopf[data-angemeldet="true"] { color: var(--messing-hell); border-color: var(--messing-dunkel); }
 @media (max-width: 479px) { .anmelde-knopf .anmelde-text { display: none; } .anmelde-knopf { width: 44px; padding: 0; } }
+
+/* Flagge der Kartensprache (js/flaggen.js) */
+.flagge { flex: none; display: inline-block; width: 18px; height: 12px; border-radius: 2px; vertical-align: -1px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.flagge-text { width: auto; height: auto; padding: 0 4px; background: rgba(17, 17, 19, 0.82); color: var(--text);
+  font-size: 0.66rem; font-weight: 600; line-height: 1.5; }
+:is(.trade-druck, .karte-druck) > .flagge { margin-right: 6px; }

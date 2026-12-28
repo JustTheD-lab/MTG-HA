@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.74.0
+- **Deine Verkaufspreise bleiben gespeichert.** Gibst du bei „Bilder teilen“ einen Preis ein, merkt die App ihn sich
+  an der Karte. Er steht beim nächsten Mal wieder da und gilt vor den Preisen aus TCG PowerTools und von Cardmarket.
+  Auch bei „Verkauft …“ ist er schon eingetragen. Mit „Vorschlag nehmen“ kehrst du zum Vorschlag der App zurück.
+- **Die Sprache jeder Karte siehst du jetzt an einer kleinen Flagge.** Sie steht an den Karten in Kisten, Bindern,
+  der Gesamtsammlung und im Trade-Binder, in der Kartenansicht und auf den Bildern zum Teilen.
+- Beim ersten Start stellt das Add-on die Datenbank einmal um. Das geschieht von selbst.
+
 ## 0.73.0
 - **Bilder aus dem Trade-Binder teilen.** „Bilder teilen“ macht aus deinen Karten Bilder mit Preisen, zum Beispiel für
   WhatsApp, mit bis zu neun Karten je Bild. Es nimmt alle angezeigten Karten oder nur die, die du auswählst.

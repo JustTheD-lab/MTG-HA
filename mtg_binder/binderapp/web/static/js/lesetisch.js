@@ -18,6 +18,7 @@
 
 import { holen, senden, geaendert, bildUrl, bildSrcset, esc, gehe, zurueck, bewegungReduziert, istBreit, vorliebe, warten,
   euro, preisStreifen, preisText, scryfallBild, gewinnText, gewinnKlasse, ausgenommenText } from './gemeinsam.js';
+import { flaggeHtml, sprachName } from './flaggen.js';
 import { dialog, bestaetigen, dialogOffen } from './dialog.js';
 import { angemeldet, knopf as anmeldeKnopf } from './anmeldung.js';
 import { BINDERFARBEN, farbwahl, tischFarbe } from './farbrad.js';
@@ -640,7 +641,7 @@ function tascheBauen(t, seite, zeile, spalte, eifrig) {
     const zeichen = zeichenText(k);
     const ort = [k.set ? String(k.set).toUpperCase() : '', k.nummer ?? ''].filter(Boolean).join(' ');
     const menge = k.anzahl > 1 ? `${k.anzahl} Stück` : '';
-    knopf.setAttribute('aria-label', [k.name, ort, k.foil ? 'Foil' : '', k.foil_hinweis === 'foil' ? 'Hinweis: Stern gelesen, Foil?' : k.foil_hinweis === 'kein_foil' ? 'Hinweis: Punkt gelesen, kein Foil?' : '', menge, zeichen].filter(Boolean).join(', '));
+    knopf.setAttribute('aria-label', [k.name, ort, k.sprache ? sprachName(k.sprache) : '', k.foil ? 'Foil' : '', k.foil_hinweis === 'foil' ? 'Hinweis: Stern gelesen, Foil?' : k.foil_hinweis === 'kein_foil' ? 'Hinweis: Punkt gelesen, kein Foil?' : '', menge, zeichen].filter(Boolean).join(', '));
     knopf.title = zeichen ? `${k.name} – ${zeichen}` : k.name;
     if (k.preis) knopf.setAttribute('aria-label', `${knopf.getAttribute('aria-label')}, ${preisText(k.preis)}`);
     knopf.append(bildBauen(t, k, eifrig));
@@ -654,6 +655,7 @@ function tascheBauen(t, seite, zeile, spalte, eifrig) {
     }
     if (k.markierung === 'unsicher' || k.markierung === 'druck_offen') tasche.append(abzeichen(k.markierung, k.geprueft));
     if (k.foil_hinweis) tasche.append(foilHinweisBauen(k.foil_hinweis));
+    tasche.insertAdjacentHTML('beforeend', flaggeHtml(k.sprache));
     if (k.anzahl > 1) tasche.append(el('span', 'tisch-anzahl', `×${k.anzahl}`));
     return tasche;
   }

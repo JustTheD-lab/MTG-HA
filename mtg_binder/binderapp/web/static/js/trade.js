@@ -11,6 +11,7 @@
 // Nach einer Änderung aus der Kartenansicht meldet `melden()` den Ansichten darunter das Ereignis 'trade:geaendert'.
 
 import { esc, euro, kaufpreisLesen, senden } from './gemeinsam.js';
+import { flaggeHtml } from './flaggen.js';
 import { bestaetigen, dialog } from './dialog.js';
 
 const zahl = (n) => Number(n ?? 0).toLocaleString('de-DE');
@@ -28,8 +29,7 @@ function knopf(text, klasse, wenn) {
 }
 
 function druckText(p) {
-  return [p.set_code?.toUpperCase(), p.nummer, p.sprache && p.sprache !== 'en' ? p.sprache.toUpperCase() : '']
-    .filter(Boolean).join(' · ');
+  return [p.set_code?.toUpperCase(), p.nummer].filter(Boolean).join(' · ');
 }
 
 const foilMarke = (p) => (p.foil ? '<span class="trade-foil">Foil</span>' : '');
@@ -67,10 +67,11 @@ export async function verkaufen(wahl) {
   const inhalt = document.createElement('div');
   inhalt.className = 'trade';
   inhalt.innerHTML = `<p class="dialog-text">Diese Karten werden aus deiner Sammlung gelöscht und stehen danach in der
-      Verkaufsliste. Vorgeschlagen ist der heutige Cardmarket-Preis. Ohne Preis gilt eine Karte als getauscht.</p>
+      Verkaufsliste. Vorgeschlagen ist dein zuletzt eingegebener Preis,
+      sonst der heutige Cardmarket-Preis. Ohne Preis gilt eine Karte als getauscht.</p>
     <ul class="trade-liste" role="list">${posten.map((p, i) => `<li class="trade-zeile" data-i="${i}">
       <span class="trade-karte"><span class="trade-name">${esc(p.name)}${foilMarke(p)}</span>
-        <span class="trade-druck">${esc(druckText(p))}</span></span>
+        <span class="trade-druck">${flaggeHtml(p.sprache)}${esc(druckText(p))}</span></span>
       <label class="trade-feld"><span>Anzahl${p.anzahl > 1 ? ` (von ${zahl(p.anzahl)})` : ''}</span>
         <input class="feld trade-anzahl" type="number" min="1" max="${p.anzahl}" step="1" inputmode="numeric" value="${p.anzahl}"${p.anzahl === 1 ? ' readonly' : ''}></label>
       <label class="trade-feld"><span>€ je Karte</span>
@@ -188,7 +189,7 @@ export function verkaeufeOeffnen() {
       : 'Noch nichts verkauft.';
     liste.innerHTML = daten.verkaeufe.map((v, i) => `<li class="trade-zeile trade-zeile--verkauf">
       <span class="trade-karte"><span class="trade-name">${v.anzahl > 1 ? `${zahl(v.anzahl)}× ` : ''}${esc(v.name)}${foilMarke(v)}</span>
-        <span class="trade-druck">${esc([tagText(v.datum), druckText(v)].filter(Boolean).join(' · '))}</span></span>
+        <span class="trade-druck">${flaggeHtml(v.sprache)}${esc([tagText(v.datum), druckText(v)].filter(Boolean).join(' · '))}</span></span>
       <span class="trade-betrag">${v.preis == null ? 'ohne Preis' : esc(euro(v.preis * v.anzahl))}${v.preis != null && v.anzahl > 1
         ? `<small>${esc(euro(v.preis))} je Karte</small>` : ''}</span>
       <button type="button" class="knopf trade-rueck" data-i="${i}" aria-label="Verkauf von ${esc(v.name)} zurücknehmen">Rückgängig</button></li>`).join('');

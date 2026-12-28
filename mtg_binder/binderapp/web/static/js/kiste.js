@@ -29,6 +29,7 @@ import { druckWaehlen } from './pruefen.js';
 import { kaufpreisFragen } from './kaufpreis.js';
 import { hineinlegen, kartenText as anzahlText, verkaeufeOeffnen, verkauftText, verkaufen, zuruecklegen, zurueckText } from './trade.js';
 import { bilderOeffnen } from './tradebilder.js';
+import { flaggeHtml } from './flaggen.js';
 import { KISTENFARBEN, farbwahl, kistenAussehen } from './farbrad.js';
 
 const SEITE = 60;
@@ -284,6 +285,9 @@ function hinweisHtml(k) {
 
 const fStern = (k) => (k.foil ? `<span class="kiste-fstern" role="img" aria-label="Foil" title="Foil">${SYM.stern}</span>` : '');
 
+/** Flagge der Kartensprache (der Name steht schon in der Beschriftung der Karte). */
+const flagge = (k) => flaggeHtml(k.sprache);
+
 const adresse = (k) => `${S.basis}/karte/${k.id}`;
 const gewaehlt = (k) => (S.gewaehlt.has(k.id) ? ' kiste-gewaehlt' : '');
 const ortZeile = (k) => (S.sammlung ? k.ort?.text ?? '' : '');
@@ -323,7 +327,7 @@ function listeHtml(k, i) {
     + `<span class="z-set">${esc(setText(k)) || '–'}</span>`
     + `<span class="z-typ">${esc(typ)}</span>`
     + `<span class="z-selt">${esc(selt)}</span>`
-    + `<span class="z-spr" title="${esc(sprachName(k.sprache))}">${esc((k.sprache ?? '').toUpperCase())}</span>`
+    + `<span class="z-spr" title="${esc(sprachName(k.sprache))}">${flagge(k)}</span>`
     + `<span class="z-foil">${k.foil ? 'Foil' : ''}</span>`
     + `<span class="z-preis">${preisWahl(k.preis).wert != null ? `${esc(preisWahl(k.preis).kurz)} ${esc(euro(preisWahl(k.preis).wert))}` : ''}</span>`
     + '</span>'
@@ -339,7 +343,7 @@ function rasterHtml(k, i) {
   const ort = ortZeile(k);
   return `<li><a class="kiste-kachel${k.bild ? '' : ' kiste-fehlt'}${gewaehlt(k)}" href="${adresse(k)}" data-karte="${k.id}" data-i="${i}"`
     + ` data-name="${esc(k.name)}" data-set="${esc(setText(k))}" aria-label="${esc(beschriftung(k))}">`
-    + bild + abzeichen(k) + hinweisHtml(k)
+    + bild + abzeichen(k) + hinweisHtml(k) + flagge(k)
     + (k.anzahl > 1 ? `<span class="kachel-anz">×${k.anzahl}</span>` : '')
     + (k.foil ? `<span class="kachel-foil" role="img" aria-label="Foil" title="Foil">${SYM.stern}</span>`
       + '<span class="kiste-schimmer" aria-hidden="true"></span>' : '')
@@ -363,6 +367,7 @@ function kastenHtml(k, i) {
     + (mana ? `<span class="ks-mana" title="${esc(mana.lang)}"><span class="ks-k">${esc(mana.kurz)}</span><span class="ks-l">${esc(mana.lang)}</span></span>` : '')
     + (k.anzahl > 1 ? `<span class="ks-anz">×${k.anzahl}</span>` : '')
     + (k.foil ? '<span class="ks-foil">Foil</span>' : '')
+    + flagge(k)
     + `<span class="ks-set">${esc(st)}</span></a></li>`;
 }
 
