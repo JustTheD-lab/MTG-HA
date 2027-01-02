@@ -19,7 +19,7 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 TABELLEN = {"binder", "seite", "tasche", "kiste", "karte", "foto", "nutzer", "scan_durchgang", "scan_foto",
             "sortierregel", "sortierfach", "deck", "deck_karte", "deck_entnahme",
             "umraeum_haken", "kauf_deck", "kauf_karte", "kauf_produkt", "verkauf"}
-VERSION = 29         # Stand von schema.sql (PRAGMA user_version); 4: Preise, 5: Bulk-Scan, 6: Sortierregeln (01.11.2026),
+VERSION = 30         # Stand von schema.sql (PRAGMA user_version); 4: Preise, 5: Bulk-Scan, 6: Sortierregeln (01.11.2026),
                      # 7: Decks (02.11.2026), 8: Deckbau (03.11.2026), 9: Foil und Sets je Scan-Durchgang (04.11.2026),
                      # 10: Messwerte je Scan-Foto (05.11.2026), 11: Kaufpreis (05.11.2026),
                      # 12: Secret-Lair-Drops (05.11.2026), 13: Reprints der Drops mit Druck (06.11.2026),
@@ -33,7 +33,7 @@ VERSION = 29         # Stand von schema.sql (PRAGMA user_version); 4: Preise, 5:
                      # 23: Kaufliste mit Preisalarm (10.11.2026), 24: Commander-Bewertung (20.11.2026),
                      # 25: Foil am Stern (10.12.2026), 26: Symbolwert The List an der Karte (14.12.2026),
                      # 27: Schärfe je Scan-Foto (15.12.2026), 28: Trade-Binder mit Verkaufsliste (27.12.2026),
-                     # 29: eigener Verkaufspreis je Karte (28.12.2026)
+                     # 29: eigener Verkaufspreis je Karte (28.12.2026), 30: Artwork je Druck (02.01.2027)
 MINDEST = 2          # ältester Stand, mit dem Server und Verarbeiter noch laufen (ohne Kisten)
 WARTEZEIT = 10       # Sekunden Wartezeit, wenn ein anderer Prozess gerade schreibt
 ANZAHL_MAX = 999     # so viele Exemplare höchstens in einem Posten
@@ -69,7 +69,7 @@ SPALTEN_V3 = {
 # Tabellen, die erst später dazukamen (kartendaten ab 3, scan_durchgang ab 5); fehlt eine, legt schema.sql sie
 # vollständig an, statt Spalten anzuhängen
 NEUE_TABELLEN = {"kartendaten", "preis", "scan_durchgang", "scan_foto", "deck_karte", "secret_karte", "secret_drop", "secret_kauf",
-                 "kauf_deck", "kauf_karte", "kauf_produkt", "deck_kombo", "deck"}
+                 "kauf_deck", "kauf_karte", "kauf_produkt", "deck_kombo", "deck", "artwork"}
 
 # Spalten, die Version 4 anhängt (Preise); die Tabellen preis und preisabruf legt schema.sql an
 SPALTEN_V4 = {
@@ -274,7 +274,7 @@ def _secret_drop_neu_anlegen(con) -> bool:
 
 
 def migrieren(con) -> list[str]:
-    """Bringt eine Datenbank der Version 1 bis 28 auf Version 29. Wiederholbar: Vorhandenes bleibt, wie es ist.
+    """Bringt eine Datenbank der Version 1 bis 29 auf Version 30. Wiederholbar: Vorhandenes bleibt, wie es ist.
 
     Gibt die ausgeführten Schritte zurück (leer, wenn nichts zu tun war). Daten werden nicht
     verändert; neue Spalten bekommen ihren Standardwert (Fotos: Quelle „import", Seiten: Art „foto",

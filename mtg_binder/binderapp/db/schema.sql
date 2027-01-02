@@ -189,6 +189,13 @@ CREATE TABLE IF NOT EXISTS preis (
     PRIMARY KEY (cardmarket_id, tag)
 );
 
+-- Bildkennung je Druck der Sammlung (ab Version 30, katalog/artwork.py): gleiche Illustration = gleiche Kennung, auch
+-- über Sets und Sprachen hinweg. Abgeleitet aus Scryfall, ohne Historie.
+CREATE TABLE IF NOT EXISTS artwork (
+    scryfall_id     TEXT PRIMARY KEY,           -- wie karte.scryfall_id
+    illustration_id TEXT NOT NULL DEFAULT ''    -- '' = Scryfall kennt keine
+);
+
 -- Ein Eintrag je Abruf der Preisdatei (ab Version 4)
 CREATE TABLE IF NOT EXISTS preisabruf (
     tag            TEXT PRIMARY KEY,           -- JJJJ-MM-TT, wie preis.tag
@@ -587,4 +594,4 @@ CREATE INDEX IF NOT EXISTS i_kauf_produkt_cm  ON kauf_produkt(cardmarket_id);
 -- ab Version 28: Verkaufsliste
 CREATE INDEX IF NOT EXISTS i_verkauf_nutzer   ON verkauf(nutzer_id, id);
 
-PRAGMA user_version = 29;
+PRAGMA user_version = 30;

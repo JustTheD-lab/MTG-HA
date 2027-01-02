@@ -22,7 +22,7 @@
 
 import { esc, bildUrl, gehe, zurueck, senden, fehlerText, SchnittstellenFehler, vorliebe, bewegungReduziert,
   adresse as serverAdresse, scryfallBild, euro, preisStreifen, preisText, preisWahl, warten, gewinnText, gewinnKlasse,
-  ausgenommenText } from './gemeinsam.js';
+  ausgenommenText, kaufpreisLesen } from './gemeinsam.js';
 import { knopf as anmeldeKnopf, angemeldet, sitzung } from './anmeldung.js';
 import { dialog, bestaetigen, dialogOffen } from './dialog.js';
 import { druckWaehlen } from './pruefen.js';
@@ -124,7 +124,9 @@ async function optionenHolen() {
 // ---------- Filter ----------
 
 const leererFilter = () => ({ farbe: [], mw_von: null, mw_bis: null, seltenheit: [], typ: [], sprache: [],
-  foil: null, set: [], druck: [], anzahl_min: null, q: '', ort: [], quelle: [], doppel: null, hinweis: null });
+  foil: null, set: [], druck: [], anzahl_min: null, q: '', ort: [], quelle: [], doppel: null, hinweis: null,
+  mehrfach: null, preis_von: null, preis_bis: null });
+const MEHRFACH = ['name', 'artwork'];
 const QUELLEN = ['scan', 'manabox', 'manuell'];
 
 function filterLesen(roh, optionen) {
@@ -149,16 +151,23 @@ function filterLesen(roh, optionen) {
   f.ort = liste('ort').filter((w) => /^[kbd][0-9]{1,9}$/.test(w));       // nur in der Sammlung wirksam
   f.quelle = liste('quelle', QUELLEN);
   f.doppel = o.doppel === 1 ? 1 : null;
+  f.mehrfach = MEHRFACH.includes(o.mehrfach) ? o.mehrfach : null;
+  const betrag = (w) => (typeof w === 'number' && w >= 0 && w < 1000000 ? w : null);
+  f.preis_von = betrag(o.preis_von);
+  f.preis_bis = betrag(o.preis_bis);
   f.hinweis = o.hinweis === 1 ? 1 : null;   // nur Karten mit offenem Foil-Hinweis
   return f;
 }
 
-/** Abfrage-Parameter der Filter; Ort, Quelle und Doppel gibt es nur in der Gesamtsammlung. */
+/** Abfrage-Parameter der Filter; Ort, Quelle, Doppel und Mehrfach gibt es nur in der Gesamtsammlung. */
 function filterParameter(f, sammlung = false) {
   const p = new URLSearchParams();
   const listen = ['farbe', 'seltenheit', 'typ', 'sprache', 'set', 'druck', ...(sammlung ? ['ort', 'quelle'] : [])];
   for (const name of listen) if (f[name].length) p.set(name, f[name].join(','));
   if (sammlung && f.doppel === 1) p.set('doppel', '1');
+  if (sammlung && f.mehrfach) p.set('mehrfach', f.mehrfach);
+  if (f.preis_von !== null) p.set('preis_von', f.preis_von);
+  if (f.preis_bis !== null) p.set('preis_bis', f.preis_bis);
   if (f.mw_von !== null) p.set('mw_von', f.mw_von);
   if (f.mw_bis !== null) p.set('mw_bis', f.mw_bis);
   if (f.foil !== null) p.set('foil', f.foil);
@@ -197,6 +206,12 @@ function aktiveFilter(s) {
     }
     for (const w of f.quelle) ergebnis.push({ name: 'quelle', wert: w, text: `Quelle ${text(s.kopf.quellen, w)}` });
     if (f.doppel === 1) ergebnis.push({ name: 'doppel', wert: '1', text: 'Mögliche Doppel' });
+    if (f.mehrfach) ergebnis.push({ name: 'mehrfach', wert: f.mehrfach, text: `Mehrfach: ${text(s.kopf.mehrfach.arten, f.mehrfach)}` });
+  }
+  if (f.preis_von !== null || f.preis_bis !== null) {
+    const t = f.preis_von !== null && f.preis_bis !== null ? `${euro(f.preis_von)} bis ${euro(f.preis_bis)}`
+      : (f.preis_von !== null ? `ab ${euro(f.preis_von)}` : `bis ${euro(f.preis_bis)}`);
+    ergebnis.push({ name: 'preis', wert: '', text: `Preis ${t}` });
   }
   if (f.anzahl_min !== null) ergebnis.push({ name: 'anzahl_min', wert: '', text: `Anzahl ab ${f.anzahl_min}` });
   if (f.q.trim()) ergebnis.push({ name: 'q', wert: '', text: `Suche „${f.q.trim()}“` });
@@ -510,7 +525,16 @@ function geruestHtml(s) {
       <fieldset class="kiste-gruppe"><legend class="etikett">Anzahl mindestens</legend>
         <input type="number" class="feld kiste-anzahl" min="1" max="999" inputmode="numeric" placeholder="egal"
           aria-label="Anzahl mindestens"></fieldset>
-      ${s.sammlung ? `<fieldset class="kiste-gruppe kiste-gruppe-breit"><legend class="etikett">Ort</legend>
+      <fieldset class="kiste-gruppe"><legend class="etikett">Preis je Karte (€)</legend>
+        <div class="kiste-mw">
+          <label>von <input type="text" class="feld" data-preis="preis_von" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="egal" aria-label="Preis je Karte von, in Euro"></label>
+          <label>bis <input type="text" class="feld" data-preis="preis_bis" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="egal" aria-label="Preis je Karte bis, in Euro"></label>
+        </div></fieldset>
+      ${s.sammlung ? `<fieldset class="kiste-gruppe"><legend class="etikett">Mehrfach vorhanden</legend>
+        <div class="kiste-pillen">${s.kopf.mehrfach.arten.map((x) => pille('mehrfach', x.wert, x.text, false)).join('')}</div>
+        <p class="kiste-filterhinweis">Zeigt alle Exemplare, von denen du mindestens zwei hast, auch in Decks. Karten im Trade-Binder zählen nicht mit.${s.kopf.mehrfach.artwork_offen
+          ? ` Bei ${zahl(s.kopf.mehrfach.artwork_offen)} Drucken fehlt noch das Artwork; bis dahin zählt dort nur der gleiche Druck.` : ''}</p></fieldset>
+      <fieldset class="kiste-gruppe kiste-gruppe-breit"><legend class="etikett">Ort</legend>
         <div class="kiste-pillen">${ortPillen}</div></fieldset>
       <fieldset class="kiste-gruppe"><legend class="etikett">Quelle</legend>
         <div class="kiste-pillen">${quellenPillen}</div></fieldset>
@@ -629,10 +653,15 @@ function filterSync() {
   const f = s.filter;
   s.wurzel.querySelectorAll('.kiste-pille').forEach((b) => {
     const name = b.dataset.filter;
-    const an = name === 'foil' || name === 'doppel' || name === 'hinweis' ? String(f[name]) === b.dataset.wert : f[name].includes(b.dataset.wert);
+    const an = name === 'foil' || name === 'doppel' || name === 'hinweis' || name === 'mehrfach' ? String(f[name]) === b.dataset.wert : f[name].includes(b.dataset.wert);
     b.setAttribute('aria-pressed', String(an));
   });
   s.wurzel.querySelectorAll('[data-mw]').forEach((sel) => { sel.value = f[sel.dataset.mw] === null ? '' : String(f[sel.dataset.mw]); });
+  s.wurzel.querySelectorAll('[data-preis]').forEach((feld) => {
+    if (document.activeElement === feld) return;
+    feld.value = f[feld.dataset.preis] === null ? '' : f[feld.dataset.preis].toFixed(2).replace('.', ',');
+    feld.setAttribute('aria-invalid', 'false');
+  });
   const anzahl = s.wurzel.querySelector('.kiste-anzahl');
   if (document.activeElement !== anzahl) anzahl.value = f.anzahl_min === null ? '' : String(f.anzahl_min);
   const suche = s.wurzel.querySelector('.kiste-suche');
@@ -1121,6 +1150,8 @@ function filterKlick(knopf) {
       f.doppel = f.doppel === 1 ? null : 1;
     } else if (name === 'hinweis') {
       f.hinweis = f.hinweis === 1 ? null : 1;
+    } else if (name === 'mehrfach') {
+      f.mehrfach = f.mehrfach === wert ? null : wert;
     } else {
       const i = f[name].indexOf(wert);
       if (i >= 0) f[name].splice(i, 1);
@@ -1138,6 +1169,8 @@ function filterLoeschen(name, wert) {
     if (name === 'alle') Object.assign(f, leererFilter());
     else if (name === 'manawert') { f.mw_von = null; f.mw_bis = null; }
     else if (name === 'foil') f.foil = null;
+    else if (name === 'preis') { f.preis_von = null; f.preis_bis = null; }
+    else if (name === 'mehrfach') f.mehrfach = null;
     else if (name === 'doppel') f.doppel = null;
     else if (name === 'hinweis') f.hinweis = null;
     else if (name === 'anzahl_min') f.anzahl_min = null;
@@ -2409,11 +2442,22 @@ function verdrahten(s) {
           if (t.dataset.mw === 'mw_von') f.mw_bis = f.mw_von; else f.mw_von = f.mw_bis;
         }
       });
+    } else if (t.dataset.preis) {
+      const wert = kaufpreisLesen(t.value);
+      t.setAttribute('aria-invalid', String(Number.isNaN(wert)));
+      if (Number.isNaN(wert) || wert === s.filter[t.dataset.preis]) return;
+      filterAendern((f) => {
+        f[t.dataset.preis] = wert;
+        if (f.preis_von !== null && f.preis_bis !== null && f.preis_von > f.preis_bis) {
+          if (t.dataset.preis === 'preis_von') f.preis_bis = f.preis_von; else f.preis_von = f.preis_bis;
+        }
+      });
     } else if (t.classList.contains('kiste-setwahl')) {
       const wert = t.value;
       if (wert) filterAendern((f) => { if (!f.set.includes(wert)) f.set.push(wert); });
     }
   });
+  filterfeld.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.preis) e.target.blur(); });
   const anzahlFeld = w.querySelector('.kiste-anzahl');
   anzahlFeld.addEventListener('input', () => {
     clearTimeout(s.anzahlUhr);

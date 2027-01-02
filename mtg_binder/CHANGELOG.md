@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.75.0
+- **Karten zum Verkaufen oder Tauschen finden.** In der Gesamtsammlung zeigt dir der neue Filter „Mehrfach vorhanden“
+  alle Karten, die du mindestens zweimal hast, wahlweise mit gleichem Namen oder mit gleichem Artwork, auch aus
+  verschiedenen Sets. Karten in Decks zählen mit und werden angezeigt, Karten im Trade-Binder nicht.
+- **Nach Preis filtern.** In der Gesamtsammlung und in jeder Kiste grenzt du die Karten mit „Preis je Karte“ von und
+  bis ein. Es gilt der Cardmarket-Preis, den du im Dashboard gewählt hast.
+- **Die Windows-App lädt nur noch dann ein Update, wenn sich an ihr etwas geändert hat.** Mit dieser Version bleibt sie,
+  wie sie ist.
+- Beim ersten Start stellt das Add-on die Datenbank einmal um und holt danach die Artwork-Daten deiner Karten von
+  Scryfall. Das geschieht von selbst. Bis sie da sind, zählt bei „Gleiches Artwork“ nur der gleiche Druck.
+
 ## 0.74.0
 - **Deine Verkaufspreise bleiben gespeichert.** Gibst du bei „Bilder teilen“ einen Preis ein, merkt die App ihn sich
   an der Karte. Er steht beim nächsten Mal wieder da und gilt vor den Preisen aus TCG PowerTools und von Cardmarket.

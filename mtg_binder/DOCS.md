@@ -18,9 +18,10 @@ PC sie über Port 8099 abholt (nur im Heimnetz, nur mit Schlüssel).
    er Python, die Erkennung, die Python-Pakete, die Scryfall-Daten und Kartenbilder und baut Katalog,
    Namensverzeichnis und Bildindex. Beim ersten Mal dauert das einige Stunden; ein Abbruch setzt beim nächsten Start
    des Installers fort. Entfernen: Windows-Einstellungen → Apps → „MTG Binder Erkennung“.
-3. **Updates der PC-Erkennung laufen automatisch:** Ist das Add-on neuer als die Erkennung am PC, lädt sie die neue
-   Version stündlich nach, sobald sie gerade nichts erkennt, prüft die Dateien gegen die Prüfsummen aus dem Add-on und
-   startet neu. Ändern sich die Python-Pakete, installiert sie sie mit.
+3. **Updates der PC-Erkennung laufen automatisch:** Bringt ein Add-on-Update auch für die Erkennung am PC etwas
+   Neues, lädt sie es innerhalb einer Stunde nach, sobald sie gerade nichts erkennt, prüft die Dateien gegen die Prüfsummen aus dem Add-on und
+   startet neu. Ändern sich die Python-Pakete, installiert sie sie mit. Ändert
+   sich für sie nichts, bleibt sie, wie sie ist; ihre Version ist dann älter als die des Add-ons, und das ist richtig so.
 4. Das Symbol neben der Uhr zeigt den Stand: grau = aus, grün = wartet, messing = erkennt, rot = Fehler.
    Rechtsklick: Jetzt abholen, Pause, Betriebsart (im Hintergrund nachsehen oder abarbeiten und beenden),
    Katalog senden, Verbindung testen, Einstellungen, Protokoll, Mit Windows starten, Beenden.

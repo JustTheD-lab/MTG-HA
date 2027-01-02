@@ -221,6 +221,38 @@ DOPPEL = ("EXISTS (SELECT 1 FROM karte d WHERE d.scryfall_id = k.scryfall_id AND
           "((k.tasche_id IS NOT NULL AND d.kiste_id IS NOT NULL) OR (k.kiste_id IS NOT NULL AND d.tasche_id IS NOT NULL)))")
 
 
+# Mehrfach vorhanden (Wunsch des Nutzers, 02.01.2027: Karten zum Verkaufen oder Tauschen finden): mindestens zwei
+# Exemplare gleichen Namens oder gleicher Illustration. Alle Orte zählen und werden gezeigt, auch Decks (Antwort des
+# Nutzers); nur der Trade-Binder bleibt draußen, dort ist die Karte schon aussortiert. Gezählt wird unabhängig von den
+# übrigen Filtern. Standardländer hat jeder mehrfach, sie fehlen bei „name“.
+MEHRFACH = (("name", "Gleicher Name"), ("artwork", "Gleiches Artwork"))
+ARTWORK_AB_VERSION = 30
+
+
+def _mehrfach_schluessel(art: str, k: str, kd: str) -> str:
+    if art == "name":
+        return f"COALESCE({kd}.oracle_id, {k}.oracle_id, LOWER({k}.name))"
+    # ohne Bildkennung zählt der gleiche Druck (Set und Nummer, jede Sprache); ohne Druck gar nicht
+    return (f"(CASE WHEN {k}.scryfall_id IS NULL THEN NULL ELSE COALESCE((SELECT NULLIF(aw.illustration_id, '') "
+            f"FROM artwork aw WHERE aw.scryfall_id = {k}.scryfall_id), "
+            f"COALESCE({kd}.set_code, LOWER({k}.set_code)) || '/' || {k}.nummer, {k}.scryfall_id) END)")
+
+
+def _mehrfach_sql(art: str) -> str:
+    """Bedingung über `k` und `kd` mit einem `?` für den Nutzer."""
+    ausser_trade = ("({0}.kiste_id IS NULL OR {0}.kiste_id NOT IN "
+                    f"(SELECT id FROM kiste WHERE extern_name = '{TRADE_MARKE}'))")
+    ohne_laender = " AND instr(COALESCE(kd.typzeile, ''), 'Basic') <> 1" if art == "name" else ""
+    return (f"({ausser_trade.format('k')}{ohne_laender} AND {_mehrfach_schluessel(art, 'k', 'kd')} IN ("
+            f"SELECT {_mehrfach_schluessel(art, 'x', 'xd')} FROM karte x "
+            "LEFT JOIN kartendaten xd ON xd.scryfall_id = x.scryfall_id WHERE x.nutzer_id = ? "
+            "AND (x.kiste_id IS NOT NULL OR x.tasche_id IS NOT NULL OR x.deck_id IS NOT NULL) "
+            f"AND {ausser_trade.format('x')} GROUP BY 1 HAVING SUM(x.anzahl) >= 2))")
+
+
+MEHRFACH_SQL = {art: _mehrfach_sql(art) for art, _ in MEHRFACH}
+
+
 def gruppentext(gruppe: str, schluessel: str, extra) -> str:
     """Beschriftung einer Gruppe (Reiter, Trennkarte)."""
     if gruppe == "buchstabe":
@@ -251,13 +283,15 @@ def gruppentext(gruppe: str, schluessel: str, extra) -> str:
 # ---------------------------------------------------------------------------------------------------
 # Anfrage lesen und prüfen
 
-SKALARE = ("sort", "richtung", "gruppe", "ab", "anzahl", "foil", "mw_von", "mw_bis", "anzahl_min", "q", "hinweis")
+SKALARE = ("sort", "richtung", "gruppe", "ab", "anzahl", "foil", "mw_von", "mw_bis", "anzahl_min", "q", "hinweis",
+           "preis_von", "preis_bis")
 LISTEN = ("farbe", "seltenheit", "typ", "sprache", "set", "druck")
-SAMMLUNG_SKALARE = ("doppel",)
+SAMMLUNG_SKALARE = ("doppel", "mehrfach")
 KISTEN_SKALARE = ("fach",)
 SAMMLUNG_LISTEN = ("ort", "quelle")
 ORT_MUSTER = re.compile(r"[kbd][0-9]{1,9}")
 ZAHL = re.compile(r"[0-9]{1,9}")
+BETRAG = re.compile(r"[0-9]{1,6}(\.[0-9]{1,2})?")
 SPRACHE_MUSTER = re.compile(r"[a-z]{2,3}")
 SET_MUSTER = re.compile(r"[a-z0-9]{2,8}")
 
@@ -282,6 +316,15 @@ def _zahl(roh: dict, name: str, von: int, bis: int, standard: int | None = None)
     if not ZAHL.fullmatch(wert) or not von <= int(wert) <= bis:
         raise Fehler(f"„{name}“ muss eine ganze Zahl von {von} bis {bis} sein.")
     return int(wert)
+
+
+def _betrag(roh: dict, name: str) -> float | None:
+    wert = _skalar(roh, name)
+    if wert is None:
+        return None
+    if not BETRAG.fullmatch(wert):
+        raise Fehler(f"„{name}“ muss ein Betrag in Euro sein, zum Beispiel 2.50.")
+    return float(wert)
 
 
 def _liste(roh: dict, name: str, erlaubt=None, muster=None, gross: bool = False, hinweis: str = "") -> list[str]:
@@ -402,6 +445,12 @@ def anfrage_lesen(query_params, kiste_id: int | None, nutzer: int, katalog=None)
             if doppel not in ("0", "1"):
                 raise Fehler("„doppel“ muss 0 oder 1 sein.")
             where.append(DOPPEL if doppel == "1" else f"NOT {DOPPEL}")
+        mehrfach = _skalar(roh, "mehrfach")
+        if mehrfach is not None:
+            if mehrfach not in MEHRFACH_SQL:
+                raise Fehler("Unbekannter Wert bei „mehrfach“. Möglich: " + _auswahl(MEHRFACH_SQL) + ".")
+            where.append(MEHRFACH_SQL[mehrfach])
+            args.append(nutzer)
     else:
         where = ["k.nutzer_id = ?", "k.kiste_id = ?"]
         args = [nutzer, kiste_id]
@@ -466,6 +515,14 @@ def anfrage_lesen(query_params, kiste_id: int | None, nutzer: int, katalog=None)
     if anzahl_min is not None:
         where.append("k.anzahl >= ?")
         args.append(anzahl_min)
+    # Preis je Karte in der gewählten Preisart (Foil-Preis bei Foil); Karten ohne Preis fallen heraus
+    preis_von, preis_bis = _betrag(roh, "preis_von"), _betrag(roh, "preis_bis")
+    if preis_von is not None and preis_bis is not None and preis_von > preis_bis:
+        raise Fehler("„preis_von“ darf nicht größer sein als „preis_bis“.")
+    for grenze, vergleich in ((preis_von, ">="), (preis_bis, "<=")):
+        if grenze is not None:
+            where.append(f"ROUND({PREIS}, 2) {vergleich} ?")
+            args.append(grenze)
     # Suchtext in der Syntax von Scryfall (20.11.2026); einzelne Wörter suchen weiter im Namen
     suche = scryfallsuche.bedingung(_skalar(roh, "q") or "", katalog)
     if suche is not None:
@@ -496,7 +553,7 @@ SQL_ORT = ("SELECT k.id, k.kiste_id, ki.name AS kiste_name, b.id AS binder_id, b
 
 def von(a: Anfrage) -> str:
     """Die Tabellen der Orte (ki, t, se, b) nur, wenn Gruppe oder Filter „Ort“ sie brauchen (schneller)."""
-    preis = PREIS_JOIN if a.sort == "preis" else ""
+    preis = PREIS_JOIN if a.sort == "preis" or any(PREIS in w for w in a.where) else ""
     if a.kiste is None and (a.gruppe == "ort" or any("b.id IN" in w for w in a.where)):
         return VON_SAMMLUNG + preis
     return VON + preis + (FACH_JOIN if a.gruppe == "fach" else "")
@@ -566,11 +623,19 @@ def _wo(a: Anfrage, nach_index: bool = False) -> str:
     return " AND ".join((*erste, *a.where[2:]))
 
 
-def sql_ids(a: Anfrage) -> str:
+def voraussetzungen(con, a: Anfrage) -> None:
+    """Lehnt Sortierungen und Filter ab, die eine ältere Datenbank noch nicht kann."""
+    if (a.sort == "preis" or any(PREIS in w for w in a.where)) and version(con) < PREIS_AB_VERSION:
+        raise Fehler("Preise gibt es erst ab Datenbankversion 4.", 409)
+    if MEHRFACH_SQL["artwork"] in a.where and version(con) < ARTWORK_AB_VERSION:
+        raise Fehler(f"Den Filter „Gleiches Artwork“ gibt es erst ab Datenbankversion {ARTWORK_AB_VERSION}.", 409)
+
+
+def sql_ids(a: Anfrage, preisart: str) -> str:
     """Alle Karten-IDs der gefilterten Auswahl (Mehrfachauswahl „alle gefilterten“), ohne Seiten. Die Gruppe ändert
     die Auswahl nicht (und „fach“ hätte hier keine Tabelle fachwahl)."""
     a = a._replace(gruppe=None)
-    return f"SELECT k.id {von(a)} WHERE {_wo(a)} ORDER BY k.id"
+    return preis_sql(f"SELECT k.id {von(a)} WHERE {_wo(a)} ORDER BY k.id", preisart)
 
 
 def sql_karten(a: Anfrage, preisart: str = werte.PREISART) -> str:
@@ -596,33 +661,32 @@ def sql_karten(a: Anfrage, preisart: str = werte.PREISART) -> str:
                      f"ORDER BY {', '.join(teile)} LIMIT ? OFFSET ?", preisart)
 
 
-def sql_gesamt(a: Anfrage) -> str:
-    return f"SELECT COUNT(*) AS posten, COALESCE(SUM(k.anzahl), 0) AS karten {von(a)} WHERE {_wo(a)}"
+def sql_gesamt(a: Anfrage, preisart: str = werte.PREISART) -> str:
+    return preis_sql(f"SELECT COUNT(*) AS posten, COALESCE(SUM(k.anzahl), 0) AS karten {von(a)} WHERE {_wo(a)}", preisart)
 
 
-def sql_gruppen(a: Anfrage) -> str:
+def sql_gruppen(a: Anfrage, preisart: str = werte.PREISART) -> str:
     """Gruppen in Anzeigereihenfolge mit Posten und Karten; `ab` ergibt sich aus der Summe der Posten davor."""
     g = ALLE_GRUPPIERUNGEN[a.gruppe]
     raenge = [*g.rang, g.schluessel]
     spalten = ", ".join(f"{r} AS r{i}" for i, r in enumerate(raenge))
     ordnung = ", ".join(f"r{i}" for i in range(len(raenge)))
-    return (f"SELECT {spalten}, {g.schluessel} AS gk, MIN({g.extra}) AS ge, COUNT(*) AS posten, "
+    return preis_sql(f"SELECT {spalten}, {g.schluessel} AS gk, MIN({g.extra}) AS ge, COUNT(*) AS posten, "
             f"COALESCE(SUM(k.anzahl), 0) AS karten {von(a)} WHERE {_wo(a)} "
-            f"GROUP BY {ordnung} ORDER BY {ordnung}")
+            f"GROUP BY {ordnung} ORDER BY {ordnung}", preisart)
 
 
 def seite_lesen(con, a: Anfrage) -> dict:
     """Eine Seite Karten mit Gesamtzahl und Gruppen (Kistenansicht und Gesamtsammlung)."""
-    if a.sort == "preis" and version(con) < PREIS_AB_VERSION:
-        raise Fehler("Preise gibt es erst ab Datenbankversion 4.", 409)
-    gesamt = con.execute(sql_gesamt(a), a.args).fetchone()
+    voraussetzungen(con, a)
     art = werte.gewaehlt(con)
+    gesamt = con.execute(sql_gesamt(a, art), a.args).fetchone()
     zeilen = con.execute(sql_karten(a, art), (*a.args, a.anzahl, a.ab)).fetchall()
     gruppen = None
     if a.gruppe:
         gruppen = []
         davor = 0
-        for g in con.execute(sql_gruppen(a), a.args):
+        for g in con.execute(sql_gruppen(a, art), a.args):
             gruppen.append({"schluessel": g["gk"], "text": gruppentext(a.gruppe, g["gk"], g["ge"]),
                             "posten": g["posten"], "karten": g["karten"], "ab": davor})
             davor += g["posten"]

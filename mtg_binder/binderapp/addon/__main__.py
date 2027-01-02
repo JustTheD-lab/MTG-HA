@@ -207,6 +207,9 @@ def main() -> int:
     # Katalog täglich mit Scryfall abgleichen, nur Neues (Wunsch des Nutzers, 04.11.2026)
     from binderapp.katalog.abgleich import Katalogabgleich
     Katalogabgleich(DATEN / "katalog.sqlite", DATEN / "binder.sqlite").start()
+    # Bildkennungen der eigenen Drucke für den Filter „Mehrfach: gleiches Artwork“ (Wunsch des Nutzers, 02.01.2027)
+    from binderapp.katalog.artwork import Artworkabgleich
+    Artworkabgleich(DATEN / "binder.sqlite").start()
     # Secret-Lair-Drops finden und bewerten (Wunsch des Nutzers, 05.11.2026)
     from binderapp.secretlair.drops import Secretabgleich
     Secretabgleich(DATEN / "binder.sqlite", DATEN / "katalog.sqlite", DATEN / "preise" / "price_guide_1.json").start()

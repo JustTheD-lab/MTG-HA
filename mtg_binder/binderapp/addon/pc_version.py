@@ -2,7 +2,8 @@
 
 Die Dateien der PC-Erkennung (Code-Zip, Erkennungs-exe, Setup-exe) liegen als GitHub-Release `v<Version>` im
 öffentlichen Add-on-Repository; das Add-on selbst bleibt klein. `pc_version.json` neben diesem Modul schreibt
-`python -m binderapp.pc.paket` beim Bauen: Version und SHA-256 je Datei. Die exe am PC lädt die Dateien von GitHub und
+`python -m binderapp.pc.paket` beim Bauen: Version und SHA-256 je Datei (die Version bleibt älter als das Add-on,
+solange sich an der PC-Erkennung nichts ändert). Die exe am PC lädt die Dateien von GitHub und
 prüft sie gegen diese Hashes, die sie über die geschützte PC-Schnittstelle bekommt (`GET /pc/version`).
 
     lesen()          ganzer Inhalt (für die exe) oder None, wenn das Add-on ohne PC-Paket gebaut wurde
@@ -44,7 +45,8 @@ def lesen(pfad: Path | None = None) -> dict | None:
         dateien[name] = {"sha256": d["sha256"], "groesse": d["groesse"], "adresse": adresse(roh["version"], name)}
     if SETUP not in dateien:
         return None
-    return {"version": roh["version"], "dateien": dateien, "anforderungen": roh.get("anforderungen") or {}}
+    return {"version": roh["version"], "dateien": dateien, "anforderungen": roh.get("anforderungen") or {},
+            "abdruck": roh.get("abdruck")}
 
 
 def oeffentlich(pfad: Path | None = None) -> dict | None:

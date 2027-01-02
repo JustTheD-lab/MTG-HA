@@ -4,7 +4,8 @@
                                  Doppel, Karten ohne Ort, Werte für die Filterpillen (wie /api/kiste/{id}) und
                                  die Orte (Kisten und Binder) für Filter und Gruppen
     GET /api/sammlung/karten?…   wie /api/kiste/{id}/karten, zusätzlich ort=k12,b3 · quelle=scan,manabox,manuell
-                                 · doppel=1 und die Gruppen „ort“ und „quelle“; jede Karte mit Ort, Quelle, Doppel
+                                 · doppel=1 · mehrfach=name|artwork und die Gruppen „ort“ und „quelle“;
+                                 jede Karte mit Ort, Quelle, Doppel
     GET /api/sammlung/ueberzaehlig?limit=4&laender=1&sortierung=wert|preis|name&format=csv|text
                                  Überzählige je Druck über dem Limit mit Wert (Paket 4, sortieren/ueberzaehlig.py)
     GET /api/sammlung/proxys?sortierung=wert|preis|name&format=csv|text
@@ -24,6 +25,7 @@ from starlette.routing import Route
 
 from binderapp.db.seiten import Fehler
 from binderapp.decks import proxys as px
+from binderapp.katalog import artwork
 from binderapp.preise import gewinn, werte
 from binderapp.sortieren import ueberzaehlig as ue
 from binderapp.web import kisten as k_
@@ -102,6 +104,7 @@ def routen(h) -> list[Route]:
             drucke = k_.drucke_zaehlen(con, f"k.nutzer_id = ? AND {k_.ORT_DA}", (n,))
             orte = con.execute(SQL_ORTE, (n, n, n)).fetchall()
             wert = werte.gesamtwert(con, n)
+            artwork_offen = artwork.offen(con, n)
             bilanz = gewinn.gesamt(con, n)   # Paket 8: gegen Kaufpreis
         maximum = z["manawert_max"]
         return JSONResponse({
@@ -116,6 +119,8 @@ def routen(h) -> list[Route]:
                          "karten": quellen.get(w, {}).get("karten", 0)} for w, t in k_.QUELLEN],
             "doppel": dict(doppel),
             "ohne_ort": dict(ohne),
+            # Filter „Mehrfach vorhanden“; „offen“: Drucke, deren Bildkennung das Add-on noch holt (katalog/artwork.py)
+            "mehrfach": {"arten": [{"wert": w, "text": t} for w, t in k_.MEHRFACH], "artwork_offen": artwork_offen},
             "orte": [{"wert": o["wert"], "art": o["art"], "id": o["id"], "name": o["name"], "posten": o["posten"],
                       "karten": o["karten"]} for o in orte],
             "gruppierungen": [{"wert": w, "text": g.text} for w, g in k_.SAMMLUNG_GRUPPIERUNGEN.items()],

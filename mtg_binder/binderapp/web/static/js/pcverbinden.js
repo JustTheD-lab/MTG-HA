@@ -14,7 +14,8 @@ function downloadHtml(dl) {
   return '<h3 class="etikett pc-download-titel">Erkennung für Windows</h3>'
     + '<p class="dialog-text">Noch nicht installiert? Der Installer richtet alles am PC ein (Python, Erkennung, Kartenbilder und '
     + 'Bildindex, zusammen gut 25 GB, beim ersten Mal einige Stunden). Zielordner, Autostart und die Verbindung zu diesem '
-    + 'Add-on fragt er ab. Danach aktualisiert sich die Erkennung selbst, sobald das Add-on neuer ist.</p>'
+    + 'Add-on fragt er ab. Danach aktualisiert sich die Erkennung selbst, sobald es für sie etwas Neues gibt.'
+    + ' Ihre Version darf deshalb älter sein als die des Add-ons.</p>'
     + `<p><a class="knopf knopf-haupt pc-download" href="${esc(dl.setup)}" target="_blank" rel="noopener noreferrer" download>`
     + `Installer herunterladen (Version ${esc(dl.version)}, ${esc(String(dl.mb).replace('.', ','))} MB)</a></p>`
     + '<p class="dialog-text pc-hinweis">Windows 10 oder 11 mit NVIDIA-Grafikkarte. Der Download kommt von GitHub '

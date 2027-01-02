@@ -86,6 +86,9 @@ werden aber nicht mehr für deine Decks vorgeschlagen. Ist eine Karte verkauft, 
 die App nimmt sie aus der Sammlung und führt sie in der Verkaufsliste mit Datum und Erlös. Überlegst du es dir anders,
 legt ein Knopf die Karte an ihren alten Platz zurück, und auch ein Verkauf lässt sich zurücknehmen.
 
+Welche Karten sich dafür anbieten, zeigt dir die Gesamtsammlung: Der Filter „Mehrfach vorhanden“ findet alles, was du
+mit gleichem Namen oder gleichem Artwork mindestens zweimal hast, und mit einer Preisspanne grenzt du die Auswahl ein.
+
 Über „Bilder teilen“ machst du aus den Karten Bilder mit Preisen, zum Beispiel für WhatsApp. Verkaufst du bei Cardmarket
 und stellst mit TCG PowerTools ein, lädst du dort den Export deines Bestands als CSV und danach in die App. Dann stehen
 deine eigenen Preise in den Bildern, sonst die Preise von Cardmarket. Jeden Preis kannst du vorher noch ändern, und
@@ -256,7 +259,7 @@ mit dem Schlüssel aus der App. Gib ihn bitte nicht ins Internet frei.
 
 Home Assistant meldet sich von selbst, sobald es eine neue Version gibt. Was sich geändert hat, steht im
 [Änderungsprotokoll][changelog]. Beim ersten Start einer neuen Version sichert die App ihre Datenbank, und die
-PC-Erkennung holt sich die passende Version danach selbst.
+PC-Erkennung lädt danach selbst eine neue Version, falls sich für sie etwas geändert hat.
 
 ## Gut zu wissen
 
