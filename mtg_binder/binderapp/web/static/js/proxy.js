@@ -9,7 +9,7 @@ import { holen, senden, esc, zurueck, adresse, vorliebe } from './gemeinsam.js';
 import { bestaetigen, dialogOffen } from './dialog.js';
 import { verkleinern, zeichnen as eigeneZeichnen, verdrahten as eigeneVerdrahten, wahlHtml, wahlFuer, auftragDaten,
   zusatzSumme } from './proxy-eigene.js';
-import { zeilenKennzeichnen, artworksFuer, ganzGewaehlt, artworkDaten, nameHtml, artworksHtml,
+import { zeilenKennzeichnen, artworksFuer, ganzGewaehlt, artworkDaten, nameHtml, artworksHtml, tokenOffen,
   verdrahten as artworkVerdrahten } from './proxy-artwork.js';
 
 const sym = (d, g = 18) => `<svg viewBox="0 0 24 24" width="${g}" height="${g}" fill="none" stroke="currentColor"`
@@ -161,7 +161,7 @@ function vorschauZeichnen() {
   wurzel.hidden = false;
   const zeilen = v.zeilen ?? [];
   // mit eigenem Bild oder gewähltem Artwork zählt der Katalog nicht
-  const passt = (r) => r.status === 'ok' || Boolean(wahlFuer(z, r)) || ganzGewaehlt(z, r);
+  const passt = (r) => !tokenOffen(z, r) && (r.status === 'ok' || Boolean(wahlFuer(z, r)) || ganzGewaehlt(z, r));
   const schlecht = zeilen.filter((r) => !passt(r));
   const gut = zeilen.filter(passt);
   const eigenZahl = zeilen.filter((r) => wahlFuer(z, r) && !ganzGewaehlt(z, r)).length;
@@ -179,7 +179,9 @@ function vorschauZeichnen() {
       + `<span class="proxy-anzahl">${zahl(r.anzahl)}×</span>`
       + `<span class="proxy-kartenname">${nameHtml(r)}${ort ? `<span class="proxy-ort"> ${esc(ort)}</span>` : ''}</span>`
       + `<span class="proxy-status${ok ? '' : ' proxy-status-warn'}">${ok ? '' : '<span class="proxy-punkt" aria-hidden="true">!</span>'}`
-      + `${esc(ganz ? 'Artwork gewählt' : eigen ? 'Eigenes Bild' : (STATUS[r.status] ?? r.status))}</span>`
+      + `${esc(ganz ? (r.token > 1 ? 'Token gewählt' : 'Artwork gewählt')
+        : tokenOffen(z, r) ? `${zahl(r.token)} verschiedene Token heißen so. Tippe auf den Namen und wähle; sonst nimmt Scryfall irgendeinen.`
+          : eigen ? 'Eigenes Bild' : (STATUS[r.status] ?? r.status))}</span>`
       + `${artworksHtml(z, r)}${ganz ? '' : wahlHtml(z, r)}</li>`;
   };
   wurzel.innerHTML = '<h2 class="proxy-titel">Vorschau</h2>'
@@ -189,7 +191,7 @@ function vorschauZeichnen() {
     + ` · <strong>${zahl(v.exemplare)}</strong> ${v.exemplare === 1 ? 'Exemplar' : 'Exemplare'}`
     + `${eigenZahl ? ` · ${zahl(eigenZahl)} mit eigenem Bild` : ''}`
     + `${artworkZahl ? ` · ${zahl(artworkZahl)} mit gewähltem Artwork` : ''}</p></div>`
-    + (zeilen.some((r) => r.oracle_id) ? '<p class="proxy-hinweis">Tippe auf einen Kartennamen, um das Artwork selbst zu wählen.</p>' : '')
+    + (zeilen.some((r) => r.oracle_id) ? '<p class="proxy-hinweis">Tippe auf einen Kartennamen, um das Artwork selbst zu wählen. Bei Token mit gleichem Namen wählst du zuerst den Token.</p>' : '')
     + (veraltet(z) ? '<p class="proxy-warnung" role="status">Die Liste wurde seit der Prüfung geändert. Bitte neu prüfen.</p>' : '')
     + (v.zu_viele ? `<p class="proxy-warnung" role="alert">Diese Liste hat ${esc(v.exemplare)} Karten, ein PDF höchstens `
       + `${esc(v.hoechstens)}. Bitte die Liste aufteilen.</p>` : '')

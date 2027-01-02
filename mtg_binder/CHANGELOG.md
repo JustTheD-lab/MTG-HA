@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.77.0
+- **Token mit gleichem Namen auswählen.** Unter „Snake“ gibt es zum Beispiel sieben verschiedene Token. Bisher hat der
+  Proxy-Druck einfach einen davon genommen. Jetzt weist die Liste darauf hin, und nach dem Tippen auf den Namen siehst
+  du alle Token mit Farbe, Stärke, Widerstand und Fähigkeiten. Du wählst den richtigen und danach sein Artwork. Mehrere
+  Exemplare kannst du auch auf verschiedene Token verteilen.
+- Die Windows-App bleibt, wie sie ist, und braucht kein Update.
+
 ## 0.76.0
 - **Beim Proxy-Druck das Artwork selbst wählen.** Tippe nach dem Prüfen der Liste auf einen Kartennamen, und du siehst
   alle Artworks der Karte mit Bild, auf Wunsch auch jede einzelne Ausgabe und deine eigenen Bilder. Hast du eine Karte

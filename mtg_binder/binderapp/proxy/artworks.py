@@ -7,6 +7,10 @@ Die Drucke einer Karte kommen aus dem Katalog. Welche dasselbe Bild zeigen (`ill
 (`image_status`), weiß der Katalog nicht, deshalb fragt der Server beim Öffnen der Auswahl einmal bei Scryfall nach (nur
 die Oracle-ID der Karte geht hinaus) und merkt es sich im Speicher. Ohne Antwort zeigt die Auswahl alle Drucke einzeln.
 
+Token (Wunsch des Nutzers, 02.01.2027): Unter einem Namen wie „Snake“ gibt es mehrere Token mit anderen Spielwerten, also
+mehrere Oracle-IDs. Scryfall nähme zum Namen irgendeinen davon. `token_zum_namen` findet sie, `token_auswahl` beschreibt sie
+mit Farbe, Werten und Text; danach wählt man wie sonst das Artwork.
+
 Im Auftrag schreibt `verteilen` die Liste um: je gewähltem Bild eine eigene Zeile mit Set und Nummer (Deckstats-Format,
 proxy/liste.py), die Silhouette Card Maker genau so lädt, der Rest wie ohne Wahl.
 """
@@ -17,8 +21,9 @@ import time
 from collections import OrderedDict
 from urllib.parse import urlencode
 
-from binderapp.katalog import suche
+from binderapp.katalog import kartentext, suche
 from binderapp.katalog.abgleich import API, OEFFNER, UUID, AbgleichFehler, Scryfall
+from binderapp.katalog.regeln import _karten_nach_orakel
 from binderapp.proxy import druckwahl, liste
 from binderapp.proxy.laeufer import schluessel
 
@@ -29,6 +34,8 @@ ZEITLIMIT = 15               # der Nutzer wartet vor dem offenen Dialog
 ZEILEN_MAX = 1000
 BILDER_JE_ZEILE = 200
 OHNE_BILD = ("missing", "placeholder")
+TOKEN_LAYOUTS = ("token", "double_faced_token", "emblem")
+BEIKARTEN = ("art_series", "front_card")   # tragen den Namen einer Karte oder eines Themas, sind aber keins von beidem
 
 
 class Artworkfehler(ValueError):
@@ -63,6 +70,7 @@ class Bildkennungen:
         self._uhr = uhr
         self._sperre = threading.Lock()   # eine Anfrage zur Zeit, sonst gälten die Abstände nicht
         self._gemerkt: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+        self._texte: dict[str, list[dict]] = {}   # höchstens die gut 1.000 Token des Katalogs
 
     def holen(self, oracle_id: str) -> dict[str, tuple[str, str]]:
         """Wirft `AbgleichFehler`, wenn Scryfall nicht antwortet."""
@@ -86,6 +94,60 @@ class Bildkennungen:
             while len(self._gemerkt) > GEMERKT_MAX:
                 self._gemerkt.popitem(last=False)
             return werte
+
+    def texte(self, oracle_ids: list[str]) -> dict[str, list[dict]]:
+        """{oracle_id: Seiten wie `kartentext.lesen`} von Scryfall, für Token ohne Text im Katalog."""
+        with self._sperre:
+            offen = [o for o in oracle_ids if o not in self._texte]
+            for karte in _karten_nach_orakel(self._scryfall, offen) if offen else []:
+                zeile = kartentext.aus_karte(karte)
+                if zeile:
+                    self._texte[zeile["oracle_id"]] = zeile["seiten"]
+            return {o: self._texte[o] for o in oracle_ids if o in self._texte}
+
+
+def token_zum_namen(kat, name: str) -> list[str]:
+    """Oracle-IDs der Token und Embleme mit diesem Namen (auch als eine Seite eines doppelseitigen Tokens), die mit den
+    meisten Drucken zuerst. Leer, wenn eine echte Karte so heißt: Dann ist die gemeint, wie bisher."""
+    formen = [name.strip()] + ([name.split(" // ")[0].strip()] if " // " in name else [])
+    for form in formen:   # „Snake // Zombie“ ist genau dieser Token, erst danach zählt die Vorderseite
+        zeilen = kat.execute(
+            "SELECT d.oracle_id, COALESCE(d.layout, ''), COUNT(*) FROM druck d WHERE d.oracle_id IN"
+            " (SELECT oracle_id FROM namen WHERE norm = ?) GROUP BY d.oracle_id, d.layout", (suche.normalisiere(form),)).fetchall()
+        if any(layout not in TOKEN_LAYOUTS + BEIKARTEN for _, layout, _ in zeilen):
+            return []
+        zahl: dict[str, int] = {}
+        for oracle_id, layout, n in zeilen:
+            if layout in TOKEN_LAYOUTS:
+                zahl[oracle_id] = zahl.get(oracle_id, 0) + n
+        if zahl:
+            return sorted(zahl, key=lambda o: (-zahl[o], o))
+    return []
+
+
+def token_auswahl(kat, name, kennungen: Bildkennungen) -> list[dict]:
+    """Je Token `oracle_id`, `name`, `farben` („BG“, leer = farblos), `typ`, `seiten` (Werte und Text je Seite, leer, wenn
+    weder Katalog noch Scryfall sie kennen), `drucke` (Anzahl) und `druck` (Beispiel für das Bild)."""
+    if not isinstance(name, str) or not name.strip() or len(name) > 300:
+        raise Artworkfehler("Ungültiger Name.")
+    ids = token_zum_namen(kat, name)
+    if not ids:
+        raise Artworkfehler("Zu diesem Namen gibt es keine Token im Katalog.", 404)
+    seiten = {o: kartentext.lesen(kat, o) for o in ids}
+    ohne = [o for o in ids if not seiten[o]]
+    if ohne:
+        try:
+            seiten.update(kennungen.texte(ohne))
+        except AbgleichFehler:
+            pass   # Farbe und Typ aus dem Katalog bleiben
+    token = []
+    for o in ids:
+        drucke = suche.drucke(kat, o)
+        kopf = kat.execute("SELECT name, farben, typzeile FROM druck WHERE oracle_id = ? LIMIT 1", (o,)).fetchone()
+        token.append({"oracle_id": o, "name": kopf[0], "farben": kopf[1] or "", "typ": kopf[2] or "",
+                      "seiten": seiten[o] or [], "drucke": len(drucke),
+                      "druck": next((d for d in drucke if d["sprache"] == "en"), drucke[0])})
+    return token
 
 
 def auswahl(kat, oracle_id, kennungen: Bildkennungen) -> dict:
@@ -119,16 +181,22 @@ def auswahl(kat, oracle_id, kennungen: Bildkennungen) -> dict:
 
 
 def zeilen_ergaenzen(kat, karten: list[dict], sets_ignorieren: bool) -> None:
-    """Für die Vorschau: `oracle_id` je Zeile (None: keine Auswahl möglich) und `scryfall_id` des Drucks der Liste."""
+    """Für die Vorschau: `oracle_id` je Zeile (None: keine Auswahl möglich), `scryfall_id` des Drucks der Liste und
+    `token`: wie viele verschiedene Token so heißen (0, wenn der Name eindeutig ist)."""
     for k in karten:
         k["oracle_id"] = k["scryfall_id"] = None
+        k["token"], druck = 0, None
         if kat is None or k.get("status") == "unbekannt":
             continue
         k["oracle_id"] = druckwahl.oracle(kat, k["name"])
         if k["set"] and k["nummer"] and not sets_ignorieren:
-            druck = kat.execute("SELECT scryfall_id FROM druck WHERE set_code = ? AND nummer = ? LIMIT 1",
+            druck = kat.execute("SELECT scryfall_id, oracle_id FROM druck WHERE set_code = ? AND nummer = ? LIMIT 1",
                                 (k["set"].lower(), k["nummer"])).fetchone()
             k["scryfall_id"] = druck[0] if druck else None
+        token = token_zum_namen(kat, k["name"])
+        if token:
+            k["oracle_id"] = druck[1] if druck and druck[1] in token else token[0]
+            k["token"] = len(token) if len(token) > 1 else 0
 
 
 def wahl_lesen(kat, wahl, eigenes_bild) -> dict[int, dict]:

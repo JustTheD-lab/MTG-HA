@@ -9,6 +9,7 @@ und gesetztem `BINDER_PROXY` (das Add-on setzt es, am PC gibt es den Bereich nic
                                                "versatz" (Standard true: Kalibrierung einrechnen),
                                                "druckwahl": "liste" | "guenstig" | "erster"}
     GET    /api/proxy/artworks?oracle_id=     Artworks und Drucke einer Karte für die Auswahl je Zeile (proxy/artworks.py)
+    GET    /api/proxy/token?name=             verschiedene Token mit diesem Namen (Farbe, Werte, Text, Beispielbild)
     GET    /api/proxy/auftrag/{id}            Zustand und Fortschritt
     POST   /api/proxy/auftrag/{id}/weiter     {"weiter": true|false}  PDF ohne die fehlenden Karten oder abbrechen
     GET    /api/proxy/decks                   Decks der App für „Aus Deck übernehmen“ (id, name)
@@ -154,11 +155,24 @@ def routen(h) -> list[Route]:
                                     daten.get("rueckseite"), daten, h.katalog_pfad, _preisdatei())
         return JSONResponse(a, status_code=202)
 
-    def _artworks(d: pa.Dienst, oracle_id) -> dict:
+    def _katalog():
         kat = h.katalog()
         if kat is None:
             raise Fehler("Für die Wahl der Artworks fehlt der Katalog.", 409)
-        with closing(kat):
+        return closing(kat)
+
+    def _token(d: pa.Dienst, name) -> dict:
+        with _katalog() as kat:
+            token = artworks.token_auswahl(kat, name, d.bildkennungen)
+        h.vorschau_setzen([t["druck"] for t in token])
+        return {"token": token}
+
+    @_fehler_umwandeln
+    async def token_zeigen(request):
+        return JSONResponse(await run_in_threadpool(_token, _bereit(), request.query_params.get("name")))
+
+    def _artworks(d: pa.Dienst, oracle_id) -> dict:
+        with _katalog() as kat:
             ergebnis = artworks.auswahl(kat, oracle_id, d.bildkennungen)
         h.vorschau_setzen(ergebnis["drucke"])
         return ergebnis
@@ -365,6 +379,7 @@ def routen(h) -> list[Route]:
         Route("/proxy/pruefen", pruefen, methods=["POST"]),
         Route("/proxy/auftrag", neu, methods=["POST"]),
         Route("/proxy/artworks", artworks_zeigen),
+        Route("/proxy/token", token_zeigen),
         Route("/proxy/auftrag/{id}", auftrag),
         Route("/proxy/auftrag/{id}/weiter", weiter, methods=["POST"]),
         Route("/proxy/decks", decks),

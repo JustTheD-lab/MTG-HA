@@ -146,6 +146,11 @@
 .proxy-artwork-rest { color: var(--text-3); font-size: 0.86rem; }
 .proxy-artwork-dialog .kiste-segmente { margin-top: 8px; }
 .proxy-artwork-dialog .kiste-segmente[hidden] { display: none; }
+.proxy-token-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
+.proxy-token-kopf[hidden] { display: none; }
+.proxy-token-kopf p { margin: 0; flex: 1 1 180px; min-width: 0; }
+.proxy-token-text { white-space: pre-line; overflow-wrap: anywhere; }
+.proxy-token-gewaehlt:empty { display: none; }
 .proxy-artwork-kachel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .proxy-artwork-kachel .pruef-kachel { flex: 1 1 auto; }
 .proxy-artwork-kachel .pruef-kachel[aria-pressed="true"] { border-color: var(--messing); background: var(--messing-schleier);

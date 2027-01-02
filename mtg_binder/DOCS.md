@@ -223,6 +223,11 @@ für Casual und Playtesting gedacht und bleiben als Proxy erkennbar.
   ein Klick für alle; mit Plus und Minus verteilst du sie auf mehrere Bilder. „Zurücksetzen“ nimmt die Wahl zurück. Sie
   gilt nur für die offene Liste und geht vor „Druck bevorzugen“ und „Sets ignorieren“. Beim Öffnen fragt das Add-on
   Scryfall nach den Bildern dieser Karte.
+- **Token mit gleichem Namen:** Unter „Snake“ gibt es mehrere Token, die sich in Farbe, Stärke, Widerstand und
+  Fähigkeiten unterscheiden. Solche Zeilen stehen nach dem Prüfen unter „Zu prüfen“. Nach dem Tippen auf den Namen
+  wählst du zuerst den Token und dann sein Artwork; mehrere Exemplare lassen sich auf verschiedene Token verteilen. Ohne
+  Wahl entscheidet Scryfall, welcher Token gedruckt wird. Steht in der Liste ein Druck, gilt dieser. Gibt es auch eine
+  echte Karte mit dem Namen, ist die Karte gemeint; für den Token brauchst du dann Set und Nummer in der Liste.
 - **Druck bevorzugen:** „Wie in der Liste“, „Günstigster Druck“ (Cardmarket Ø 7 Tage aus dem täglichen Price Guide,
   ohne diesen Wert Low; nur englische Papierdrucke, deren Scryfall-Bild ein guter Scan ist) oder „Erster Druck“
   (ältester normaler Druck ohne Promos). Gilt für Zeilen ohne Set und Nummer, mit „Sets ignorieren“ für alle. Der
