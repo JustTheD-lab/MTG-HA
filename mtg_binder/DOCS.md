@@ -218,6 +218,11 @@ für Casual und Playtesting gedacht und bleiben als Proxy erkennbar.
   Commander mit dem Druck aus Archidekt; Sideboard, Maybeboard und Kategorien „nicht im Deck“ fallen weg, Basic Lands
   nur mit dem Haken. Das Deck muss öffentlich oder ungelistet sein. Moxfield-Links gehen nicht (keine offene
   Schnittstelle); dort die Liste exportieren und einfügen.
+- **Artwork selbst wählen:** Nach dem Prüfen auf einen Kartennamen tippen. Die Auswahl zeigt jedes Artwork einmal, mit
+  „Alle Drucke“ jede Ausgabe einzeln, dazu deine eigenen Bilder für diese Karte. Hat eine Zeile mehrere Exemplare, gilt
+  ein Klick für alle; mit Plus und Minus verteilst du sie auf mehrere Bilder. „Zurücksetzen“ nimmt die Wahl zurück. Sie
+  gilt nur für die offene Liste und geht vor „Druck bevorzugen“ und „Sets ignorieren“. Beim Öffnen fragt das Add-on
+  Scryfall nach den Bildern dieser Karte.
 - **Druck bevorzugen:** „Wie in der Liste“, „Günstigster Druck“ (Cardmarket Ø 7 Tage aus dem täglichen Price Guide,
   ohne diesen Wert Low; nur englische Papierdrucke, deren Scryfall-Bild ein guter Scan ist) oder „Erster Druck“
   (ältester normaler Druck ohne Promos). Gilt für Zeilen ohne Set und Nummer, mit „Sets ignorieren“ für alle. Der

@@ -9,6 +9,8 @@ import { holen, senden, esc, zurueck, adresse, vorliebe } from './gemeinsam.js';
 import { bestaetigen, dialogOffen } from './dialog.js';
 import { verkleinern, zeichnen as eigeneZeichnen, verdrahten as eigeneVerdrahten, wahlHtml, wahlFuer, auftragDaten,
   zusatzSumme } from './proxy-eigene.js';
+import { zeilenKennzeichnen, artworksFuer, ganzGewaehlt, artworkDaten, nameHtml, artworksHtml,
+  verdrahten as artworkVerdrahten } from './proxy-artwork.js';
 
 const sym = (d, g = 18) => `<svg viewBox="0 0 24 24" width="${g}" height="${g}" fill="none" stroke="currentColor"`
   + ` stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
@@ -127,6 +129,8 @@ async function pruefen() {
     const antwort = await senden('/api/proxy/pruefen', { daten: {
       text, format: z.formatWahl || null, sets_ignorieren: z.feld.sets.checked } });
     if (Z !== z) return;
+    zeilenKennzeichnen(antwort.zeilen ?? []);
+    z.teil.vorschau.innerHTML = '';   // neue Prüfung: „Gefunden“ beginnt wieder wie vorgesehen
     z.vorschau = antwort;
     z.geprueftText = text;
     z.geprueftSets = z.feld.sets.checked;
@@ -156,30 +160,36 @@ function vorschauZeichnen() {
   if (!v) { wurzel.hidden = true; wurzel.innerHTML = ''; return; }
   wurzel.hidden = false;
   const zeilen = v.zeilen ?? [];
-  const passt = (r) => r.status === 'ok' || Boolean(wahlFuer(z, r));   // mit eigenem Bild zählt der Katalog nicht
+  // mit eigenem Bild oder gewähltem Artwork zählt der Katalog nicht
+  const passt = (r) => r.status === 'ok' || Boolean(wahlFuer(z, r)) || ganzGewaehlt(z, r);
   const schlecht = zeilen.filter((r) => !passt(r));
   const gut = zeilen.filter(passt);
-  const eigenZahl = zeilen.filter((r) => wahlFuer(z, r)).length;
+  const eigenZahl = zeilen.filter((r) => wahlFuer(z, r) && !ganzGewaehlt(z, r)).length;
+  const artworkZahl = zeilen.filter((r) => artworksFuer(z, r).length).length;
+  const gutOffen = wurzel.querySelector('.proxy-gut')?.open ?? !schlecht.length;   // bleibt beim Neuzeichnen, wie es ist
   const formate = v.formate ?? [];
   const formatOptionen = formate.map((f) => `<option value="${esc(f.name)}"${f.name === v.format ? ' selected' : ''}>`
     + `${esc(f.titel)} (${zahl(f.karten)} ${f.karten === 1 ? 'Karte' : 'Karten'})</option>`).join('');
   const reihe = (r) => {
-    const eigen = Boolean(wahlFuer(z, r));
-    const ok = r.status === 'ok' || eigen;
+    const ganz = ganzGewaehlt(z, r);
+    const eigen = Boolean(wahlFuer(z, r)) && !ganz;
+    const ok = passt(r);
     const ort = [r.set ? String(r.set).toUpperCase() : '', r.nummer ?? ''].filter(Boolean).join(' · ');
     return `<li class="proxy-zeile-karte${ok ? '' : ' proxy-auffaellig'}">`
       + `<span class="proxy-anzahl">${zahl(r.anzahl)}×</span>`
-      + `<span class="proxy-kartenname">${esc(r.name)}${ort ? `<span class="proxy-ort"> ${esc(ort)}</span>` : ''}</span>`
+      + `<span class="proxy-kartenname">${nameHtml(r)}${ort ? `<span class="proxy-ort"> ${esc(ort)}</span>` : ''}</span>`
       + `<span class="proxy-status${ok ? '' : ' proxy-status-warn'}">${ok ? '' : '<span class="proxy-punkt" aria-hidden="true">!</span>'}`
-      + `${esc(eigen ? 'Eigenes Bild' : (STATUS[r.status] ?? r.status))}</span>`
-      + `${wahlHtml(z, r)}</li>`;
+      + `${esc(ganz ? 'Artwork gewählt' : eigen ? 'Eigenes Bild' : (STATUS[r.status] ?? r.status))}</span>`
+      + `${artworksHtml(z, r)}${ganz ? '' : wahlHtml(z, r)}</li>`;
   };
   wurzel.innerHTML = '<h2 class="proxy-titel">Vorschau</h2>'
     + `<div class="proxy-felder"><div><label class="etikett feld-etikett" for="proxy-format2">Erkanntes Format</label>`
     + `<select id="proxy-format2" class="feld">${formatOptionen || `<option>${esc(v.format ?? '–')}</option>`}</select></div>`
     + `<p class="proxy-zahlen"><strong>${zahl(zeilen.length)}</strong> ${zeilen.length === 1 ? 'Zeile' : 'Zeilen'}`
     + ` · <strong>${zahl(v.exemplare)}</strong> ${v.exemplare === 1 ? 'Exemplar' : 'Exemplare'}`
-    + `${eigenZahl ? ` · ${zahl(eigenZahl)} mit eigenem Bild` : ''}</p></div>`
+    + `${eigenZahl ? ` · ${zahl(eigenZahl)} mit eigenem Bild` : ''}`
+    + `${artworkZahl ? ` · ${zahl(artworkZahl)} mit gewähltem Artwork` : ''}</p></div>`
+    + (zeilen.some((r) => r.oracle_id) ? '<p class="proxy-hinweis">Tippe auf einen Kartennamen, um das Artwork selbst zu wählen.</p>' : '')
     + (veraltet(z) ? '<p class="proxy-warnung" role="status">Die Liste wurde seit der Prüfung geändert. Bitte neu prüfen.</p>' : '')
     + (v.zu_viele ? `<p class="proxy-warnung" role="alert">Diese Liste hat ${esc(v.exemplare)} Karten, ein PDF höchstens `
       + `${esc(v.hoechstens)}. Bitte die Liste aufteilen.</p>` : '')
@@ -187,7 +197,7 @@ function vorschauZeichnen() {
       + 'Scryfall versucht beim Erzeugen jede Karte.</p>' : '')
     + (schlecht.length ? `<h3 class="proxy-unter">Zu prüfen (${zahl(schlecht.length)})</h3>`
       + `<ul class="proxy-liste">${schlecht.map(reihe).join('')}</ul>` : '')
-    + (gut.length ? `<details class="proxy-gut"${schlecht.length ? '' : ' open'}><summary>Gefunden (${zahl(gut.length)})</summary>`
+    + (gut.length ? `<details class="proxy-gut"${gutOffen ? ' open' : ''}><summary>Gefunden (${zahl(gut.length)})</summary>`
       + `<ul class="proxy-liste">${gut.map(reihe).join('')}</ul></details>` : '')
     + ((v.uebersprungen ?? []).length
       ? `<h3 class="proxy-unter">Nicht gelesen (${zahl(v.uebersprungen.length)})</h3>`
@@ -314,6 +324,7 @@ function gewaehltHtml(a) {
     + `<span class="proxy-kartenname">${zahl(x.anzahl)} × ${esc(x.name)}</span><span class="proxy-status">`
     + (x.art === 'guenstig' ? `${esc(String(x.set).toUpperCase())} ${esc(x.nummer)} · ${esc(euro(x.preis))}`
       : x.art === 'liste' ? `${esc(String(x.set).toUpperCase())} ${esc(x.nummer)} · aus der Liste`
+        : x.art === 'artwork' ? 'Artwork selbst gewählt'
         : `ohne Vorzug: ${esc(x.grund || '')}`)
     + '</span></li>';
   return '<details class="proxy-mehr"><summary>'
@@ -349,6 +360,7 @@ function auftragHtml(a) {
       + `Laden ${esc(sek(z.laden_s))} · PDF ${esc(sek(z.pdf_s))} · gesamt ${esc(sek(z.gesamt_s))}`
       + `${a.cache?.treffer != null ? ` · ${zahl(a.cache.treffer)} aus dem Zwischenspeicher, ${zahl(a.cache.neu)} neu geladen` : ''}`
       + `${a.eigene ? ` · ${zahl(a.eigene)} ${a.eigene === 1 ? 'Zeile' : 'Zeilen'} mit eigenem Bild` : ''}`
+      + `${a.artworks ? ` · ${zahl(a.artworks)} ${a.artworks === 1 ? 'Zeile' : 'Zeilen'} mit gewähltem Artwork` : ''}`
       + `${a.zusatz ? ` · ${zahl(a.zusatz)} Zusatzkarten` : ''}</p>`
       + ((a.fehlende ?? []).length
         ? `<p class="proxy-warnung" role="note">Ohne: ${esc(a.fehlende.map((x) => x.name).join(', '))}</p>` : '')
@@ -427,7 +439,7 @@ async function erzeugen() {
     const a = await senden('/api/proxy/auftrag', { daten: {
       text: nur ? '' : z.geprueftText, format: v?.format ?? null, name, rueckseite: z.rueckseite,
       sets_ignorieren: z.geprueftSets, extra_art: z.feld.extra.checked, versatz: z.versatzAn,
-      druckwahl: z.feld.druckwahl.value, ...auftragDaten(z) } });
+      druckwahl: z.feld.druckwahl.value, ...auftragDaten(z), ...(nur ? {} : artworkDaten(z)) } });
     if (Z !== z) return;
     z.auftrag = a;
     erzeugenZeichnen();
@@ -653,6 +665,12 @@ async function deckwahlLaden(deckId) {
   }
 }
 
+/** Gewählte Artworks gelten nur für die offene Liste: Eine Liste aus anderer Quelle beginnt ohne Wahl. */
+function herkunft(z, neu) {
+  if (z.herkunft !== neu) z.artworks = {};
+  z.herkunft = neu;
+}
+
 async function deckUebernehmen() {
   const z = Z;
   const block = z.teil.eingabe.querySelector('[data-deckwahl]');
@@ -673,6 +691,7 @@ async function deckUebernehmen() {
       status.textContent = `In „${d.name}“ gibt es für diese Auswahl keine Karten.`;
       return;
     }
+    herkunft(z, `deck ${id}`);
     z.feld.text.value = d.text;
     z.feld.name.value = d.name;
     z.formatWahl = d.format;
@@ -699,6 +718,7 @@ async function archidektLaden() {
     const d = await senden('/api/proxy/archidekt', {
       daten: { link, basics: block.querySelector('#proxy-archidekt-basics').checked } });
     if (Z !== z) return;
+    herkunft(z, `archidekt ${link}`);
     z.feld.text.value = d.text;
     z.feld.name.value = d.name;
     z.formatWahl = d.format;
@@ -757,6 +777,7 @@ function verdrahten(bereich) {
       if (!datei) return;
       datei.text().then((inhalt) => {
         if (Z !== z) return;
+        herkunft(z, `datei ${datei.name}`);
         z.feld.text.value = inhalt;
         bereich.querySelector('[data-dateiname]').textContent = datei.name;
         aenderung();
@@ -804,7 +825,7 @@ export async function zeigen(wurzel, parameter) {
   wurzel.replaceChildren(bereich);
   const z = { bereich, daten: null, vorschau: null, geprueftText: '', geprueftSets: false, formatWahl: null, rueckseite: null,
     auftrag: null, pdfs: [], uhr: null, teil: {}, feld: {}, taste: null, nameGesetzt: false, versatzAn: true,
-    eigeneWahl: {}, zusatz: {}, eigenStatus: '' };
+    eigeneWahl: {}, zusatz: {}, eigenStatus: '', artworks: {}, herkunft: '' };
   Z = z;
   // Bibliothek oder Wahl geändert: Vorschau (Status je Zeile), Tafel und Knopf neu zeichnen
   z.geaendert = ({ nurVorschau = false, nurAuftrag = false } = {}) => {
@@ -881,6 +902,7 @@ export async function zeigen(wurzel, parameter) {
   if (gemerkt in DRUCKWAHL && !(gemerkt === 'guenstig' && !daten.guenstig_moeglich)) z.feld.druckwahl.value = gemerkt;
   verdrahten(bereich);
   eigeneVerdrahten(z, bereich, () => Z === z);
+  artworkVerdrahten(z, bereich, () => Z === z);
   eigeneZeichnen(z);
   rueckseitenZeichnen();
   erzeugenZeichnen();

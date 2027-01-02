@@ -8,6 +8,7 @@ und gesetztem `BINDER_PROXY` (das Add-on setzt es, am PC gibt es den Bereich nic
     POST   /api/proxy/auftrag                 {"text", "format", "name", "rueckseite", "sets_ignorieren", "extra_art",
                                                "versatz" (Standard true: Kalibrierung einrechnen),
                                                "druckwahl": "liste" | "guenstig" | "erster"}
+    GET    /api/proxy/artworks?oracle_id=     Artworks und Drucke einer Karte für die Auswahl je Zeile (proxy/artworks.py)
     GET    /api/proxy/auftrag/{id}            Zustand und Fortschritt
     POST   /api/proxy/auftrag/{id}/weiter     {"weiter": true|false}  PDF ohne die fehlenden Karten oder abbrechen
     GET    /api/proxy/decks                   Decks der App für „Aus Deck übernehmen“ (id, name)
@@ -34,7 +35,8 @@ und gesetztem `BINDER_PROXY` (das Add-on setzt es, am PC gibt es den Bereich nic
     PATCH  /api/proxy/eigene/{id}             {"name", "karte", "vorgabe", "zuschnitt": {seite: art}, "fertig": true}
     DELETE /api/proxy/eigene/{id}[/hinten]    Bild bzw. nur die zweite Seite entfernen
     GET    /api/proxy/eigene/{id}/bild?seite=vorne|hinten&klein=1
-    Aufträge nehmen dazu "eigene": {Schlüssel: id oder null für Scryfall} und "zusatz": [{"id", "anzahl"}].
+    Aufträge nehmen dazu "eigene": {Schlüssel: id oder null für Scryfall} und "zusatz": [{"id", "anzahl"}],
+    "artworks": {Zeile ab 0: {"name", "bilder": [{"scryfall_id" oder "eigen": id, "anzahl"}]}} (übrige Exemplare wie ohne Wahl).
 """
 from __future__ import annotations
 
@@ -50,6 +52,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
+from binderapp.proxy import artworks
 from binderapp.proxy import auftrag as pa
 from binderapp.proxy import eigene
 from binderapp.proxy import staende as st
@@ -72,7 +75,7 @@ def _fehler_umwandeln(handler):
     async def huelle(request):
         try:
             return await handler(request)
-        except (pa.Proxyfehler, eigene.Eigenfehler) as f:
+        except (pa.Proxyfehler, eigene.Eigenfehler, artworks.Artworkfehler) as f:
             return fehler(str(f), f.status)
         except st.Standfehler as f:
             return fehler(str(f), 409)
@@ -150,6 +153,19 @@ def routen(h) -> list[Route]:
         a = await run_in_threadpool(d.neu, daten.get("text"), daten.get("format"), daten.get("name"),
                                     daten.get("rueckseite"), daten, h.katalog_pfad, _preisdatei())
         return JSONResponse(a, status_code=202)
+
+    def _artworks(d: pa.Dienst, oracle_id) -> dict:
+        kat = h.katalog()
+        if kat is None:
+            raise Fehler("Für die Wahl der Artworks fehlt der Katalog.", 409)
+        with closing(kat):
+            ergebnis = artworks.auswahl(kat, oracle_id, d.bildkennungen)
+        h.vorschau_setzen(ergebnis["drucke"])
+        return ergebnis
+
+    @_fehler_umwandeln
+    async def artworks_zeigen(request):
+        return JSONResponse(await run_in_threadpool(_artworks, _bereit(), request.query_params.get("oracle_id")))
 
     @_fehler_umwandeln
     async def auftrag(request):
@@ -348,6 +364,7 @@ def routen(h) -> list[Route]:
         Route("/proxy/stand/zurueck", zurueck, methods=["POST"]),
         Route("/proxy/pruefen", pruefen, methods=["POST"]),
         Route("/proxy/auftrag", neu, methods=["POST"]),
+        Route("/proxy/artworks", artworks_zeigen),
         Route("/proxy/auftrag/{id}", auftrag),
         Route("/proxy/auftrag/{id}/weiter", weiter, methods=["POST"]),
         Route("/proxy/decks", decks),

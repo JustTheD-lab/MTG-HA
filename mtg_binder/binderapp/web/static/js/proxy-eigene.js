@@ -56,6 +56,8 @@ export async function verkleinern(datei) {
   }
 }
 
+export const eigenesBild = (e) => bildAdresse(e);   // kleine Vorderseite, für die Wahl der Artworks
+
 const bildAdresse = (e, seite = 'vorne', klein = true) => adresse(`api/proxy/eigene/${encodeURIComponent(e.id)}/bild`
   + `?seite=${seite}${klein ? '&klein=1' : ''}&v=${encodeURIComponent(e[seite]?.stand ?? '')}`);
 
@@ -73,7 +75,7 @@ function ergebnisText(s) {
 
 /** Fertige Bilder zum Kartennamen einer Zeile (Schlüssel vom Server, Vorgabe zuerst); kennt auch Bilder, die
     nach dem Prüfen gespeichert wurden. */
-function passende(z, zeile) {
+export function passende(z, zeile) {
   const k = zeile.schluessel ?? '';
   if (!k) return [];
   return (z.daten.eigene ?? []).filter((e) => !e.entwurf && e.schluessel === k)

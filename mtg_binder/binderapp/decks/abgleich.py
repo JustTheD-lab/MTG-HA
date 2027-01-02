@@ -3,7 +3,7 @@
 Abgleich (berechnet, nicht gespeichert; ab Version 8 mit dem Ort „Deck“):
 - Gezählt werden Karten, die sicher erkannt oder geprüft sind; ungeprüfte Karten mit Status „unsicher“ zählen nicht
   (wie beim Abzug). Im Modus „name“ zählt jeder Druck der Karte, im Modus „druck“ nur gleiches Set und gleiche
-  Nummer (die Sprache ist egal). Ohne Katalog-Treffer wird nach dem Namen abgeglichen.
+  Nummer (die Sprache ist egal; eine Karte aus The List zählt wie ihr Original). Ohne Katalog-Treffer wird nach dem Namen abgeglichen.
 - Je Zeile zuerst die Karten, die schon **im Deck** liegen, dann **frei verfügbare** in Bindern und Kisten (genauer
   Druck zuerst, dann Kisten vor Bindern, Entscheidung des Nutzers). Karten in **anderen Decks** sind nicht frei, sie
   stehen nur als Hinweis „steckt in Deck X“ da. Jede Karte wird höchstens so oft vergeben, wie sie da ist.
@@ -13,6 +13,7 @@ Schreiben mit Historie (Quelle „nutzer“) in der Transaktion des Aufrufers.
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from binderapp.db.datenbank import aendern, einfuegen, loeschen
@@ -133,10 +134,21 @@ def ort(k) -> dict:
             "zeile": k["zeile"], "spalte": k["spalte"], "karte_id": k["id"]}
 
 
+LISTE_NUMMER = re.compile(r"^([A-Za-z0-9]+)-(.+)$")
+
+
+def druck(set_code, nummer) -> tuple[str, str]:
+    """(Set, Nummer) zum Vergleich. Eine Karte aus The List (Set `plst`, Nummer wie „2X2-169“) ist ein Nachdruck des
+    Originals mit kleinem Symbol und zählt wie dessen Druck (Set `2x2`, Nummer `169`)."""
+    s, n = (set_code or "").lower(), nummer or ""
+    m = LISTE_NUMMER.match(n) if s == "plst" else None
+    return (m[1].lower(), m[2]) if m else (s, n)
+
+
 def genau(k, z) -> bool:
-    """Liegt der genaue Druck der Deckzeile vor (Set und Nummer; die Sprache ist egal)?"""
-    return bool(z["druck_angegeben"] and z["set_code"] and (k["set_code"] or "").lower() == z["set_code"].lower()
-                and k["nummer"] == z["nummer"])
+    """Liegt der genaue Druck der Deckzeile vor (Set und Nummer; die Sprache ist egal; The List wie das Original)?"""
+    return bool(z["druck_angegeben"] and z["set_code"]
+                and druck(k["set_code"], k["nummer"]) == druck(z["set_code"], z["nummer"]))
 
 
 def frei_reihenfolge(k) -> tuple:

@@ -33,7 +33,7 @@ class Druckwahlfehler(RuntimeError):
     pass
 
 
-def _oracle(kat, name: str) -> str | None:
+def oracle(kat, name: str) -> str | None:
     """Oracle-ID zum Namen der Liste (bei „A // B“ zählt die Vorderseite), echte Karten vor Spielmarken."""
     vorne = name.split(" // ")[0].strip()
     zeile = kat.execute(
@@ -98,9 +98,9 @@ def waehlen(kat, preisdatei: Path, karten: list[dict], sets_ignorieren: bool, sc
         if eintrag["set"] and eintrag["nummer"] and not sets_ignorieren:
             eintrag["art"] = "liste"
         else:
-            oracle = _oracle(kat, k["name"])
-            eintrag["kandidaten"] = kandidaten(kat, oracle) if oracle else []
-            if not oracle:
+            oid = oracle(kat, k["name"])
+            eintrag["kandidaten"] = kandidaten(kat, oid) if oid else []
+            if not oid:
                 eintrag.update(art="ohne", grund="Name nicht im Katalog")
         plan.append(eintrag)
 

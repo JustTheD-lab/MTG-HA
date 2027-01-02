@@ -169,8 +169,8 @@ keine Kaufempfehlung.
 
 Aus einer Deckliste macht die App ein druckfertiges PDF im A4-Format mit Passermarken für den Schneideplotter. Dafür
 nutzt sie [Silhouette Card Maker][scm] von Alan Cha. Die passende Schneidevorlage für Silhouette Studio lädst du mit
-einem Knopf herunter. Du kannst eigene Bilder und eigene Rückseiten verwenden, für
-jede Karte den Druck wählen und ausgleichen, wenn dein Drucker Vorder- und Rückseite leicht versetzt druckt. Proxys
+einem Knopf herunter. Tippst du in der Liste auf einen Kartennamen, suchst du dir das Artwork selbst aus, auf Wunsch
+für jedes Exemplar ein anderes. Du kannst eigene Bilder und eigene Rückseiten verwenden und ausgleichen, wenn dein Drucker Vorder- und Rückseite leicht versetzt druckt. Proxys
 sind nur für Casual-Runden und zum Testen gedacht.
 
 ### Zu Hause in Home Assistant

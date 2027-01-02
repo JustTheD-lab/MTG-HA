@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from binderapp.db.datenbank import verbinden
-from binderapp.proxy import druckwahl, eigene, liste
+from binderapp.proxy import artworks, druckwahl, eigene, liste
 from binderapp.proxy import staende as st
 from binderapp.proxy.laeufer import eigen_ablegen, schluessel
 
@@ -288,6 +288,8 @@ class Auftrag:
     eigene: dict = field(default_factory=dict)    # eigene Bilder je Schlüssel (Bibliothek.zuordnung)
     zusatz: list = field(default_factory=list)    # Zusatzkarten [(Läufer-Eintrag, Anzahl)]
     eigen_genutzt: int = 0                        # Zeilen der Liste mit eigenem Bild
+    artworks: dict = field(default_factory=dict)  # gewählte Artworks je Zeile (artworks.wahl_lesen)
+    bilder: list | None = None                    # mit Artworks: je Zeile der umgeschriebenen Liste das eigene Bild
     _katalog: Path | None = None
     _preisdatei: Path | None = None
     zustand: str = "wartet"          # wartet → laedt → (fehlende) → baut → fertig | abgebrochen | fehler
@@ -307,7 +309,8 @@ class Auftrag:
                 "fertig": self.fertig, "gesamt": self.gesamt, "fehlende": self.fehlende, "meldung": self.meldung,
                 "pdf": self.pdf, "stand": self.stand, "zeiten": self.zeiten, "cache": self.cache, "versatz": self.versatz,
                 "druckwahl": self.optionen.get("druckwahl", "liste"), "gewaehlt": self.gewaehlt,
-                "eigene": self.eigen_genutzt, "zusatz": sum(n for _, n in self.zusatz)}
+                "eigene": self.eigen_genutzt, "zusatz": sum(n for _, n in self.zusatz),
+                "artworks": len(self.artworks)}
 
 
 class Dienst:
@@ -324,6 +327,7 @@ class Dienst:
         self._sperre = threading.Lock()
         self.auftrag: Auftrag | None = None
         self.eigene = eigene.Bibliothek(self.wurzel / "eigene", self._einpassen)
+        self.bildkennungen = artworks.Bildkennungen()
 
     def starten(self) -> None:
         shutil.rmtree(self.wurzel / "arbeit", ignore_errors=True)   # Reste eines Neustarts mitten im Auftrag
@@ -396,6 +400,7 @@ class Dienst:
         gewaehlt = format_name or format_waehlen(formate, kat)
         f = formate.get(gewaehlt or "", {})
         karten = katalog_pruefen(kat, f.get("karten") or [], sets_ignorieren)
+        artworks.zeilen_ergaenzen(kat, karten, sets_ignorieren)
         kandidaten = self.eigene.kandidaten()
         for k in karten:   # eigene Bilder je Zeile (Vorgabe zuerst); die Wahl trifft der Nutzer im Auftrag
             k["schluessel"] = schluessel(k.get("name") or "")
@@ -427,6 +432,7 @@ class Dienst:
         if druckwahl == "guenstig" and not (preisdatei and Path(preisdatei).is_file()):
             raise Proxyfehler("Für den günstigsten Druck fehlen die Preise von Cardmarket (der tägliche Abruf "
                               "ist noch nicht gelaufen).", 409)
+        gewaehlt = {} if nur_zusatz else self._artworks_lesen(optionen.get("artworks"), katalog)
         if not self.ablage_ok():
             raise Proxyfehler("Das Netzlaufwerk ist nicht erreichbar: Ohne Ablage für das PDF geht es gerade nicht.", 409)
         self._rueckseite_pfad(rueckseite)
@@ -439,10 +445,19 @@ class Dienst:
                          "extra_art": bool(optionen.get("extra_art")), "druckwahl": druckwahl,
                          "erster_druck": druckwahl == "erster"}, rueckseite or BEISPIEL_ID,
                         versatz=self.kalibrierung_werte() if optionen.get("versatz", True) is not False else None,
-                        eigene=zuordnung, zusatz=zusatz, _katalog=katalog, _preisdatei=preisdatei)
+                        eigene=zuordnung, zusatz=zusatz, artworks=gewaehlt, _katalog=katalog, _preisdatei=preisdatei)
             self.auftrag = a
         threading.Thread(target=self._ausfuehren, args=(a,), name="Proxyauftrag", daemon=True).start()
         return a.anzeige()
+
+    def _artworks_lesen(self, wahl, katalog: Path | None) -> dict:
+        def eigenes_bild(eid):
+            return self.eigene.zusatz([{"id": eid, "anzahl": 1}])[0][0]
+
+        if not (katalog and Path(katalog).is_file()):
+            return artworks.wahl_lesen(None, wahl, eigenes_bild)
+        with closing(verbinden(katalog, nur_lesen=True)) as kat:
+            return artworks.wahl_lesen(kat, wahl, eigenes_bild)
 
     def holen(self, auftrag_id: str) -> dict:
         a = self.auftrag
@@ -478,9 +493,12 @@ class Dienst:
         finally:
             shutil.rmtree(arbeit, ignore_errors=True)
 
-    def _guenstig_waehlen(self, a: Auftrag, arbeit: Path) -> None:
-        """Liste auf den günstigsten Druck je Zeile umschreiben (proxy/druckwahl.py); danach lädt SCM genau diese."""
-        a.zustand = "waehlt"
+    def _liste_umschreiben(self, a: Auftrag, arbeit: Path) -> None:
+        """Gewählte Artworks (proxy/artworks.py) und danach für die übrigen Zeilen den günstigsten Druck
+        (proxy/druckwahl.py) in die Liste schreiben; SCM lädt genau diese."""
+        guenstig = a.optionen.get("druckwahl") == "guenstig"
+        if guenstig:
+            a.zustand = "waehlt"
         (arbeit / "liste.txt").write_text(a.text, encoding="utf-8")
         r = self._lauf("erkennen", ["--liste", str(arbeit / "liste.txt")], ERKENNEN_ZEIT, arbeit, a)
         if not r.get("ok"):
@@ -488,17 +506,27 @@ class Dienst:
         karten = (r.get("formate", {}).get(a.format) or {}).get("karten") or []
         if not karten:
             raise RuntimeError("Die Liste enthält im gewählten Format keine Karten.")
+        if a.artworks:
+            karten = artworks.verteilen(karten, a.artworks, a.eigene, bool(a.optionen.get("sets_ignorieren")))
+            a.bilder = [k["bild"] for k in karten]
+            a.text, a.format = artworks.text(karten), liste.FORMAT
+            a.optionen = {**a.optionen, "sets_ignorieren": False}   # schon berücksichtigt
+        if not guenstig:
+            return
         with closing(verbinden(a._katalog, nur_lesen=True)) as kat:
             try:
                 neu = druckwahl.waehlen(kat, a._preisdatei, karten, bool(a.optionen.get("sets_ignorieren")))
             except druckwahl.Druckwahlfehler as f:
                 raise RuntimeError(f"Günstigster Druck: {f}") from None
         a.text, a.format, a.gewaehlt = neu["text"], neu["format"], neu["gewaehlt"]
+        for e, k in zip(a.gewaehlt, karten):
+            if k.get("artwork"):
+                e["art"] = "artwork"
         a.optionen = {**a.optionen, "sets_ignorieren": False}   # die Liste nennt jetzt den Druck
 
     def _laden_und_bauen(self, a: Auftrag, arbeit: Path, beginn: float) -> None:
-        if a.text and a.optionen.get("druckwahl") == "guenstig":
-            self._guenstig_waehlen(a, arbeit)
+        if a.text and (a.artworks or a.optionen.get("druckwahl") == "guenstig"):
+            self._liste_umschreiben(a, arbeit)
             a.zeiten["waehlen_s"] = round(time.monotonic() - beginn, 1)
         start_laden = time.monotonic()
         a.zustand = "laedt"
@@ -514,7 +542,10 @@ class Dienst:
                          "--vorne", str(vorne), "--doppelt", str(doppelt), "--fortschritt", str(arbeit / "fortschritt.json")]
             if cache is not None:
                 argumente += ["--cache", str(cache), "--cache-tage", str(CACHE_TAGE)]
-            if a.eigene:
+            if a.bilder is not None:   # mit gewählten Artworks je Zeile statt je Kartenname
+                (arbeit / "bilder.json").write_text(json.dumps(a.bilder, ensure_ascii=False), encoding="utf-8")
+                argumente += ["--bilder", str(arbeit / "bilder.json")]
+            elif a.eigene:
                 (arbeit / "eigene.json").write_text(json.dumps(a.eigene, ensure_ascii=False), encoding="utf-8")
                 argumente += ["--eigene", str(arbeit / "eigene.json")]
             argumente += ["--hoechstens", str(KARTEN_MAX - zusatz_summe)]
@@ -571,7 +602,7 @@ class Dienst:
             "doppelseitig": sum(1 for _ in doppelt.iterdir()), "seiten": r.get("seiten"), "bytes": r.get("bytes"),
             "stand": a.stand, "fehlende": [f["name"] for f in a.fehlende], "rueckseite": a.rueckseite,
             "format": a.format, "versatz": a.versatz, "druckwahl": a.optionen.get("druckwahl", "liste"),
-            "eigene": a.eigen_genutzt, "zusatz": zusatz_summe},
+            "eigene": a.eigen_genutzt, "zusatz": zusatz_summe, "artworks": len(a.artworks)},
             ensure_ascii=False), encoding="utf-8")
         pdfs_aufraeumen(ziel)
         a.pdf, a.zustand = dateiname, "fertig"

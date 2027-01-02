@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.76.0
+- **Beim Proxy-Druck das Artwork selbst wählen.** Tippe nach dem Prüfen der Liste auf einen Kartennamen, und du siehst
+  alle Artworks der Karte mit Bild, auf Wunsch auch jede einzelne Ausgabe und deine eigenen Bilder. Hast du eine Karte
+  mehrfach in der Liste, kannst du die Exemplare auf verschiedene Bilder verteilen. Im PDF steckt genau das gewählte
+  Bild, bei doppelseitigen Karten mit der passenden Rückseite. Die Wahl gilt für die offene Liste und lässt sich
+  jederzeit zurücksetzen.
+- **Karten aus The List zählen im Deck wie ihr Original.** Vergleicht ein Deck nach Druck, erkennt die App jetzt auch
+  deine Exemplare aus The List als passenden Druck.
+- Die Windows-App bleibt, wie sie ist, und braucht kein Update.
+
 ## 0.75.0
 - **Karten zum Verkaufen oder Tauschen finden.** In der Gesamtsammlung zeigt dir der neue Filter „Mehrfach vorhanden“
   alle Karten, die du mindestens zweimal hast, wahlweise mit gleichem Namen oder mit gleichem Artwork, auch aus

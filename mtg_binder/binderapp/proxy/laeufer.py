@@ -9,7 +9,8 @@
     python -I laeufer.py selbsttest --code STAND --arbeit ORDNER --ergebnis E.json
     python -I laeufer.py einpassen  --code STAND --eingabe BILD --ausgabe X.png [--klein K.jpg]
                                     [--zuschnitt auto|rand|mitte|strecken] --ergebnis E.json
-    (`laden` nimmt mit `--eigene E.json` eigene Bilder statt Scryfall: {Schlüssel: {id, vorne, hinten}})
+    (`laden` nimmt mit `--eigene E.json` eigene Bilder statt Scryfall: {Schlüssel: {id, vorne, hinten}}; mit
+    `--bilder B.json` gilt stattdessen je Zeile der Liste ein Eintrag: {id, vorne, hinten} oder null für Scryfall)
 
 Eingebunden, nicht abgeschrieben: Formate liest `plugins.mtg.deck_formats.parse_deck`, Bilder holt
 `plugins.mtg.scryfall.get_handle_card`, das PDF baut `create_pdf.py` über seine Kommandozeile. Dieses Skript
@@ -198,9 +199,12 @@ def laden(a) -> dict:
     a.doppelt.mkdir(parents=True, exist_ok=True)
     echt = _handle_card(scryfall, optionen, a.vorne, a.doppelt)
     eigene = json.loads(a.eigene.read_text(encoding="utf-8")) if a.eigene else {}
+    je_zeile = json.loads(a.bilder.read_text(encoding="utf-8")) if a.bilder else None
     text = _liste(a.liste)
     gelesen = lesen(text, a.format)["karten"]
     gesamt = len(gelesen)
+    if je_zeile is not None and len(je_zeile) != gesamt:   # nie ein Bild bei der falschen Karte
+        raise Eingabefehler("Die gewählten Artworks passen nicht zur Liste. Bitte neu prüfen.")
     exemplare = sum(k["anzahl"] for k in gelesen)
     if a.hoechstens and exemplare > a.hoechstens:
         raise Eingabefehler(f"Die Liste hat {exemplare} Karten; höchstens {a.hoechstens} je PDF.")
@@ -209,7 +213,7 @@ def laden(a) -> dict:
     def aufzeichnen(*args, **kwargs):
         eintrag = {"index": args[0] if args else kwargs.get("index"), "name": args[1] if len(args) > 1 else ""}
         try:
-            eigen = eigene.get(schluessel(eintrag["name"]))
+            eigen = eigene.get(schluessel(eintrag["name"])) if je_zeile is None else je_zeile[len(zeilen)]
             if eigen:   # eigenes Bild statt Scryfall (Wahl des Nutzers je Auftrag)
                 anzahl = args[4] if len(args) > 4 else kwargs.get("quantity", 1)
                 eigen_ablegen(eigen, a.vorne, a.doppelt, f"{eintrag['index']}eigen{eigen['id']}", int(anzahl or 1))
@@ -499,6 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("befehl", choices=("erkennen", "laden", "pdf", "kalibrierung", "selbsttest", "einpassen"))
     ap.add_argument("--eigene", type=Path)
+    ap.add_argument("--bilder", type=Path)
     ap.add_argument("--eingabe", type=Path)
     ap.add_argument("--klein", type=Path)
     ap.add_argument("--zuschnitt", default="auto")
@@ -519,7 +524,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hoechstens", type=int, default=0)
     a = ap.parse_args(argv)
     for name in ("code", "ergebnis", "liste", "vorne", "hinten", "doppelt", "ausgabe", "arbeit", "cache",
-                 "fortschritt", "eigene", "eingabe", "klein"):
+                 "fortschritt", "eigene", "bilder", "eingabe", "klein"):
         if getattr(a, name) is not None:
             setattr(a, name, getattr(a, name).resolve())
     befehl = {"erkennen": erkennen, "laden": laden, "pdf": pdf, "kalibrierung": kalibrierung,

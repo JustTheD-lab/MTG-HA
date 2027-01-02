@@ -404,6 +404,46 @@ function druckDialog(fall) {
   });
 }
 
+// Vorschaubild, sonst das lokale Scryfall-Bild (nur am PC), sonst direkt von Scryfall (im Add-on gibt es keine
+// lokalen Bilder; Rückfall wie in den anderen Ansichten, Fehlermeldung des Nutzers 12.12.2026)
+export const druckBild = (p) => (p.vorschau ? bildUrl('scryfall', p.scryfall_id, 200)
+  : p.bild_vorhanden ? serverAdresse(`/api/pruefen/bild/${encodeURIComponent(p.scryfall_id)}`)
+    : scryfallBild(p.scryfall_id));
+
+/** Kachel eines Drucks (Knopf mit Bild, Set, Nummer, Jahr), auch für die Artworks beim Proxy-Druck. `marke`: kurzer
+    Hinweis in Messing (z. B. „aktuell“), `hinweise`: weitere Textzeilen. */
+export function druckKachel(p, { marke = '', hinweise = [] } = {}) {
+  const jahr = String(p.erschienen || p.set_erschienen || '').slice(0, 4);
+  const b = el('button', 'pruef-kachel');
+  b.type = 'button';
+  const url = druckBild(p);
+  b.innerHTML = `<span class="pruef-kachel-bild">${url ? '' : flaeche(String(p.set_code).toUpperCase(), 'Kein Bild').outerHTML}</span>
+    <span class="pruef-kachel-text"><strong>${esc(p.set_name ?? String(p.set_code).toUpperCase())}</strong>
+    <span>${esc(String(p.set_code).toUpperCase())} · Nr. ${esc(p.nummer)}${jahr ? ` · ${esc(jahr)}` : ''}</span>
+    <span>${esc(SELTENHEIT[p.seltenheit] ?? p.seltenheit ?? '')} · ${esc(sprachName(p.sprache))}</span>
+    ${hinweise.map((h) => `<span>${esc(h)}</span>`).join('')}
+    ${marke ? `<span class="pruef-kachel-aktuell">${esc(marke)}</span>` : ''}</span>`;
+  if (url) {
+    const img = new Image();
+    img.className = 'pruef-bild';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = '';
+    img.src = url;
+    img.addEventListener('error', () => {
+      const direkt = scryfallBild(p.scryfall_id);
+      if (direkt && !img.dataset.direkt && img.src !== direkt) {
+        img.dataset.direkt = '1';   // noch kein Vorschaubild und kein lokales Bild: einmal direkt von Scryfall
+        img.src = direkt;
+        return;
+      }
+      b.querySelector('.pruef-kachel-bild').replaceChildren(flaeche(String(p.set_code).toUpperCase(), 'Kein Bild'));
+    });
+    b.querySelector('.pruef-kachel-bild').append(img);
+  }
+  return b;
+}
+
 /** Namenssuche und Druckwahl als Dialog (Prüfansicht „Druck ändern", Kistenansicht „Karte hinzufügen").
     Optionen: `titel`, `name` (Vorbelegung der Suche), `oracleId` (zeigt gleich dessen Drucke), `scryfallId`
     (aktueller Druck), `sprache`, `foil`, `uebernehmen` (Beschriftung), `zusatz` (weitere Felder, siehe unten) und
@@ -475,45 +515,12 @@ export async function druckWaehlen({
   let zaehler = 0;
   let uhr = null;
 
-  const jahr = (p) => String(p.erschienen || p.set_erschienen || '').slice(0, 4);
-  // Vorschaubild, sonst das lokale Scryfall-Bild (nur am PC), sonst direkt von Scryfall (im Add-on gibt es keine
-  // lokalen Bilder; Rückfall wie in den anderen Ansichten, Fehlermeldung des Nutzers 12.12.2026)
-  const kachelBild = (p) => (p.vorschau ? bildUrl('scryfall', p.scryfall_id, 200)
-    : p.bild_vorhanden ? serverAdresse(`/api/pruefen/bild/${encodeURIComponent(p.scryfall_id)}`)
-      : scryfallBild(p.scryfall_id));
-
   function zeichneDrucke() {
     raster.replaceChildren(...drucke.slice(0, sichtbar).map((p) => {
-      const b = el('button', 'pruef-kachel');
-      b.type = 'button';
+      const b = druckKachel(p, { marke: p.scryfall_id === k.scryfall_id ? 'aktuell' : '' });
       b.setAttribute('role', 'option');
       b.setAttribute('aria-selected', String(ausgewaehlt?.scryfall_id === p.scryfall_id));
       b.dataset.id = p.scryfall_id;
-      const url = kachelBild(p);
-      const aktuell = p.scryfall_id === k.scryfall_id;
-      b.innerHTML = `<span class="pruef-kachel-bild">${url ? '' : flaeche(String(p.set_code).toUpperCase(), 'Kein Bild').outerHTML}</span>
-        <span class="pruef-kachel-text"><strong>${esc(p.set_name ?? String(p.set_code).toUpperCase())}</strong>
-        <span>${esc(String(p.set_code).toUpperCase())} · Nr. ${esc(p.nummer)}${jahr(p) ? ` · ${esc(jahr(p))}` : ''}</span>
-        <span>${esc(SELTENHEIT[p.seltenheit] ?? p.seltenheit ?? '')} · ${esc(sprachName(p.sprache))}</span>
-        ${aktuell ? '<span class="pruef-kachel-aktuell">aktuell</span>' : ''}</span>`;
-      if (url) {
-        const img = new Image();
-        img.className = 'pruef-bild';
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.alt = '';
-        img.src = url;
-        img.addEventListener('error', () => {
-          const direkt = scryfallBild(p.scryfall_id);
-          if (direkt && !img.dataset.direkt && img.src !== direkt) {
-            img.dataset.direkt = '1';   // noch kein Vorschaubild und kein lokales Bild: einmal direkt von Scryfall
-            img.src = direkt;
-            return;
-          }
-          b.querySelector('.pruef-kachel-bild').replaceChildren(flaeche(String(p.set_code).toUpperCase(), 'Kein Bild'));
-        });
-        b.querySelector('.pruef-kachel-bild').append(img);
-      }
       return b;
     }));
     const rest = drucke.length - sichtbar;
